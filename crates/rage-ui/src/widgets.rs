@@ -91,7 +91,7 @@ impl<'a, P: Param> Knob<'a, P> {
 }
 
 /// Shared drag/scroll/double-click handling for anything that maps to one parameter.
-fn handle_param_input<P: Param>(ui: &Ui, response: &Response, param: &P, setter: &ParamSetter, speed: f32) {
+pub(crate) fn handle_param_input<P: Param>(ui: &Ui, response: &Response, param: &P, setter: &ParamSetter, speed: f32) {
     let id = response.id.with("drag-value");
     if response.drag_started() {
         setter.begin_set_parameter(param);

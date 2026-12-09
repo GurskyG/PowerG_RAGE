@@ -46,6 +46,8 @@ ids) and can reuse everything in `rage-dsp` and `rage-ui`.
 
 | `rage_ui` | |
 |---|---|
+| `modern::{RingKnob, PillSwitch, PowerButton, button, meter_h}` | the modern controls (use these) |
+| `modern::{RAGE, VELVET, Palette, pedal_shell, card, section_label}` | palettes and layout pieces |
 | `widgets::Knob` | `.style(Pedal \| ChickenHead \| Mini \| Cream)`, `.accent(color)` |
 | `widgets::Footswitch`, `widgets::ToggleSwitch` | stomp switch, two-way toggle |
 | `widgets::{led, jewel, meter, plate_button}` | LEDs, pilot lamp, level meter, button |

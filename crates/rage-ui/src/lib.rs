@@ -9,6 +9,7 @@
 //! keeps layouts pixel-exact and easy to describe when vibe coding a new design.
 
 pub mod cab_rack;
+pub mod modern;
 pub mod paint;
 pub mod theme;
 pub mod widgets;

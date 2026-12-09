@@ -26,9 +26,12 @@ pedal/amp under `plugins/`, shared code in `crates/`.
 - **Smooth parameters** that change gain or filters (`.with_smoother(...)`) to avoid zipper noise.
 - **Gain staging:** a DI riff (`rage_test::guitar::chug_riff`) should come out with peaks under
   about 0.8 and RMS above 0.02. Each plugin has a test asserting this; keep it passing.
-- **Families:** RAGE (black/red, Metal Mania logo, `KnobStyle::Pedal`/`ChickenHead`) and Velvet
-  (smoky blue + cream, Pacifico script logo via `theme::script`, `KnobStyle::Cream`). New plugins
-  should match one family unless asked otherwise. Amps use the shared `rage_ui::cab_rack`.
+- **Look:** the modern design kit in `rage_ui::modern` (flat cards, `RingKnob`, `PillSwitch`,
+  `PowerButton`, `meter_h`). Families are palettes: `modern::RAGE` (black/red, Metal Mania logo via
+  `theme::logo`) and `modern::VELVET` (smoky blue + cream, Pacifico script via `theme::script`).
+  New plugins use one of them unless asked otherwise. Pedals start with `modern::pedal_shell`;
+  amps use the shared `rage_ui::cab_rack`. The older skeuomorphic widgets (`widgets::Knob`,
+  `Footswitch`, enclosures) are kept for retro designs only.
 - **UI:** fixed-size canvas, everything placed with `rage_ui::place(ui, center, size, widget)` and
   painted with `rage_ui::paint`. Reuse `rage_ui` widgets so all plugins look like one family. Put
   new reusable widgets in `rage-ui`, not in a plugin.

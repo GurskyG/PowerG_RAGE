@@ -1,43 +1,13 @@
 //! Rack-style cabinet unit shared by every amp: IR display, browse/load buttons, cab on/off,
 //! output knob, in/out meters and an optional gate LED.
 
-use crate::paint;
-use crate::theme::{self, alpha, mix};
-use crate::widgets::{self, Knob, KnobStyle, ToggleSwitch};
+use crate::modern::{self, Palette, PillSwitch, RingKnob};
+use crate::theme::{self, alpha};
 use nih_plug::prelude::{BoolParam, FloatParam, ParamSetter};
 use nih_plug_egui::egui::{self, Align2, Color32, Pos2, Rect, Stroke, Vec2};
 use parking_lot::RwLock;
 use rage_dsp::cab::CabLoader;
 use std::sync::Arc;
-
-/// Colours and knob look for the rack.
-#[derive(Clone, Copy, Debug)]
-pub struct RackStyle {
-    pub panel_top: Color32,
-    pub panel_bottom: Color32,
-    /// Display text colour (amber for RAGE, soft blue for Velvet...).
-    pub display: Color32,
-    pub display_bg_top: Color32,
-    pub display_bg_bottom: Color32,
-    pub knob: KnobStyle,
-    pub knob_accent: Color32,
-    pub print: Color32,
-}
-
-impl Default for RackStyle {
-    fn default() -> Self {
-        Self {
-            panel_top: Color32::from_rgb(46, 47, 52),
-            panel_bottom: Color32::from_rgb(20, 20, 24),
-            display: Color32::from_rgb(255, 170, 40),
-            display_bg_top: Color32::from_rgb(26, 16, 6),
-            display_bg_bottom: Color32::from_rgb(12, 8, 4),
-            knob: KnobStyle::Pedal,
-            knob_accent: Color32::from_rgb(255, 170, 40),
-            print: theme::BONE,
-        }
-    }
-}
 
 /// Live values for the meters. Levels are linear peak; `gate` is 0..1 or `None` for no gate LED.
 pub struct RackMeters {
@@ -55,11 +25,12 @@ pub fn sync_ir_path(persisted: &RwLock<String>, loader: &CabLoader) {
     }
 }
 
+/// Draw the cab unit as a modern card inside `rect` (about 1000 x 150 works well).
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     ui: &mut egui::Ui,
-    rack: Rect,
-    style: &RackStyle,
+    rect: Rect,
+    pal: &Palette,
     loader: &Arc<CabLoader>,
     cab: &BoolParam,
     output: &FloatParam,
@@ -67,115 +38,94 @@ pub fn draw(
     meters: RackMeters,
 ) {
     let painter = ui.painter().clone();
-    paint::shadow(&painter, rack, 6.0, 10.0);
-    paint::rounded_gradient(&painter, rack, 6.0, style.panel_top, style.panel_bottom);
-    paint::brushed(&painter.with_clip_rect(rack), rack, 0.08, 99);
-    for x in [rack.left() + 16.0, rack.right() - 16.0] {
-        for y in [rack.top() + 22.0, rack.bottom() - 22.0] {
-            paint::screw(&painter, Pos2::new(x, y), 5.0, x * 0.1);
-        }
-    }
+    modern::card(&painter, rect, pal);
+    modern::section_label(&painter, rect.left_top() + Vec2::new(22.0, 22.0), "CABINET", pal);
 
-    // IR display with scanlines.
-    let lcd = Rect::from_min_max(
-        Pos2::new(rack.left() + 40.0, rack.top() + 18.0),
-        Pos2::new(rack.left() + 520.0, rack.bottom() - 18.0),
+    // IR display: a dark inset with the IR name.
+    let disp = Rect::from_min_max(
+        rect.left_top() + Vec2::new(22.0, 40.0),
+        Pos2::new(rect.left() + 470.0, rect.bottom() - 16.0),
     );
-    painter.rect_filled(lcd.expand(3.0), 6.0, Color32::from_rgb(8, 8, 8));
-    paint::gradient_rect(&painter, lcd, style.display_bg_top, style.display_bg_bottom);
-    let mut y = lcd.top();
-    while y < lcd.bottom() {
-        painter.line_segment(
-            [Pos2::new(lcd.left(), y), Pos2::new(lcd.right(), y)],
-            Stroke::new(1.0_f32, alpha(Color32::BLACK, 0.35)),
-        );
-        y += 3.0;
-    }
+    painter.rect_filled(disp, 10.0, alpha(Color32::BLACK, 0.35));
+    painter.rect_stroke(disp, 10.0, Stroke::new(1.0_f32, alpha(pal.muted, 0.15)), egui::StrokeKind::Inside);
     let status = loader.status();
-    let disp = style.display;
     painter.text(
-        lcd.left_top() + Vec2::new(12.0, 10.0),
+        disp.left_top() + Vec2::new(16.0, 14.0),
         Align2::LEFT_TOP,
-        "CAB  IMPULSE RESPONSE",
+        "IMPULSE RESPONSE",
         theme::label(11.0),
-        alpha(disp, 0.6),
+        pal.muted,
     );
     let mut name = status.name.clone();
-    if name.chars().count() > 34 {
-        name = name.chars().take(33).collect::<String>() + "…";
+    if name.chars().count() > 30 {
+        name = name.chars().take(29).collect::<String>() + "…";
     }
-    let name_pos = lcd.left_center() + Vec2::new(12.0, 2.0);
-    for d in [Vec2::new(-1.0, 0.0), Vec2::new(1.0, 0.0), Vec2::new(0.0, -1.0), Vec2::new(0.0, 1.0)] {
-        painter.text(name_pos + d * 1.5, Align2::LEFT_CENTER, &name, theme::label(26.0), alpha(disp, 0.12));
-    }
-    painter.text(name_pos, Align2::LEFT_CENTER, &name, theme::label(26.0), mix(disp, Color32::WHITE, 0.25));
+    painter.text(disp.left_center() + Vec2::new(16.0, 4.0), Align2::LEFT_CENTER, &name, theme::label(24.0), pal.text);
     let (line, col) = if status.loading {
-        ("LOADING…".to_string(), disp)
+        ("Loading…".to_string(), pal.accent)
     } else if let Some(e) = &status.error {
-        (e.to_uppercase(), theme::RAGE_RED)
+        (e.clone(), theme::RAGE_RED)
     } else {
-        let c = if cab.value() { "CAB ON" } else { "CAB BYPASSED" };
-        (format!("{c}   ·   {:.1} kHz", loader.sample_rate() / 1000.0), alpha(disp, 0.7))
+        let c = if cab.value() { "Cab on" } else { "Cab bypassed" };
+        (format!("{c}  ·  {:.1} kHz", loader.sample_rate() / 1000.0), pal.muted)
     };
-    painter.text(lcd.left_bottom() + Vec2::new(12.0, -10.0), Align2::LEFT_BOTTOM, line, theme::label(11.0), col);
+    painter.text(disp.left_bottom() + Vec2::new(16.0, -12.0), Align2::LEFT_BOTTOM, line, theme::label(12.0), col);
 
-    // Browse buttons.
-    let bx = lcd.right() + 20.0;
-    let by = lcd.top();
-    if widgets::plate_button(ui, Rect::from_min_size(Pos2::new(bx, by), Vec2::new(40.0, 30.0)), "◀").clicked() {
-        loader.step(-1);
-    }
-    if widgets::plate_button(ui, Rect::from_min_size(Pos2::new(bx + 46.0, by), Vec2::new(40.0, 30.0)), "▶").clicked()
-    {
-        loader.step(1);
-    }
-    if widgets::plate_button(ui, Rect::from_min_size(Pos2::new(bx, by + 38.0), Vec2::new(86.0, 30.0)), "LOAD IR")
-        .clicked()
-    {
-        pick_ir(loader.clone());
-    }
-    if widgets::plate_button(ui, Rect::from_min_size(Pos2::new(bx, by + 76.0), Vec2::new(86.0, 26.0)), "BUILT-IN")
-        .clicked()
+    // Browse / load.
+    if modern::button(
+        ui,
+        Rect::from_min_size(Pos2::new(disp.right() - 92.0, disp.top() + 10.0), Vec2::new(80.0, 24.0)),
+        "Built-in",
+        pal,
+    )
+    .clicked()
     {
         loader.load(Default::default());
     }
-
-    let cab_x = bx + 140.0;
-    crate::place(
+    let bx = disp.right() + 18.0;
+    let by = disp.top();
+    if modern::button(ui, Rect::from_min_size(Pos2::new(bx, by), Vec2::new(46.0, 32.0)), "‹", pal).clicked() {
+        loader.step(-1);
+    }
+    if modern::button(ui, Rect::from_min_size(Pos2::new(bx + 54.0, by), Vec2::new(46.0, 32.0)), "›", pal).clicked() {
+        loader.step(1);
+    }
+    if modern::button(
         ui,
-        Pos2::new(cab_x, rack.center().y),
-        Vec2::new(48.0, 86.0),
-        ToggleSwitch::new(cab, setter, "CAB", "OFF"),
-    );
-    let k =
-        Knob::new(output, setter).diameter(44.0).style(style.knob).accent(style.knob_accent).label_color(style.print);
-    crate::place(ui, Pos2::new(cab_x + 100.0, rack.center().y + 2.0), k.size(), k);
+        Rect::from_min_size(Pos2::new(bx, disp.bottom() - 34.0), Vec2::new(100.0, 34.0)),
+        "Load IR…",
+        pal,
+    )
+    .clicked()
+    {
+        pick_ir(loader.clone());
+    }
 
-    // Meters and gate LED.
-    let mx = rack.right() - 150.0;
+    // Cab on/off and output.
+    let sx = bx + 175.0;
+    let sw = PillSwitch::new(cab, setter, "OFF", "CAB", pal).width(110.0);
+    crate::place(ui, Pos2::new(sx, rect.center().y + 6.0), sw.size(), sw);
+    let k = RingKnob::new(output, setter, pal).diameter(40.0).bipolar(true);
+    crate::place(ui, Pos2::new(sx + 112.0, rect.center().y + 6.0), k.size(), k);
+
+    // Meters.
+    let mx = rect.right() - 196.0;
     let db = rage_dsp::gain_to_db;
-    widgets::meter(
-        &painter,
-        Rect::from_min_size(Pos2::new(mx, rack.top() + 18.0), Vec2::new(16.0, 96.0)),
-        db(meters.input),
-    );
-    widgets::meter(
-        &painter,
-        Rect::from_min_size(Pos2::new(mx + 26.0, rack.top() + 18.0), Vec2::new(16.0, 96.0)),
-        db(meters.output),
-    );
-    let lab = alpha(style.print, 0.7);
-    painter.text(Pos2::new(mx + 8.0, rack.bottom() - 12.0), Align2::CENTER_CENTER, "IN", theme::label(10.0), lab);
-    painter.text(Pos2::new(mx + 34.0, rack.bottom() - 12.0), Align2::CENTER_CENTER, "OUT", theme::label(10.0), lab);
-    if let Some(gate) = meters.gate {
-        widgets::led(&painter, Pos2::new(mx + 86.0, rack.center().y - 10.0), 6.0, theme::TOXIC, gate);
-        painter.text(
-            Pos2::new(mx + 86.0, rack.center().y + 16.0),
-            Align2::CENTER_CENTER,
-            "GATE",
-            theme::label(10.0),
-            lab,
+    let rows = [("IN", meters.input), ("OUT", meters.output)];
+    for (i, (lab, v)) in rows.into_iter().enumerate() {
+        let y = rect.top() + 56.0 + i as f32 * 30.0;
+        painter.text(Pos2::new(mx, y), Align2::LEFT_CENTER, lab, theme::label(11.0), pal.muted);
+        modern::meter_h(
+            &painter,
+            Rect::from_min_size(Pos2::new(mx + 34.0, y - 4.0), Vec2::new(140.0, 8.0)),
+            db(v),
+            pal,
         );
+    }
+    if let Some(gate) = meters.gate {
+        let y = rect.top() + 116.0;
+        painter.text(Pos2::new(mx, y), Align2::LEFT_CENTER, "GATE", theme::label(11.0), pal.muted);
+        modern::status_dot(&painter, Pos2::new(mx + 40.0, y), theme::TOXIC, gate);
     }
 }
 

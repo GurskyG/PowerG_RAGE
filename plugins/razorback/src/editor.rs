@@ -1,13 +1,13 @@
-//! Razorback pedal UI: crimson enclosure, glowing logo, claw marks, three big knobs, a mini Tight
-//! knob, a SMOOTH/RAZOR toggle, an LED that pulses with the signal, and a stomp switch.
+//! Razorback UI (modern): dark card with a red header glow and faint claw marks, the logo, ring
+//! knobs, a SMOOTH/RAZOR pill switch and a power button that pulses with the signal.
 
 use crate::RazorbackParams;
 use nih_plug::prelude::*;
 use nih_plug_egui::{create_egui_editor, egui};
-use rage_ui::egui::{Align2, Color32, Pos2, Rect, Vec2};
+use rage_ui::egui::{Align2, Pos2, Rect, Vec2};
+use rage_ui::modern::{self, PillSwitch, PowerButton, RingKnob, RAGE};
 use rage_ui::paint;
 use rage_ui::theme::{self, alpha};
-use rage_ui::widgets::{self, Footswitch, Knob, KnobStyle, ToggleSwitch};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -27,75 +27,55 @@ pub fn create(params: Arc<RazorbackParams>, out_level: Arc<AtomicF32>) -> Option
 }
 
 fn draw(ui: &mut egui::Ui, params: &RazorbackParams, setter: &ParamSetter, out_level: &AtomicF32) {
+    let pal = RAGE;
     let painter = ui.painter().clone();
     let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(WIDTH as f32, HEIGHT as f32));
-    paint::gradient_rect(&painter, full, Color32::from_rgb(24, 20, 22), Color32::from_rgb(6, 6, 8));
-
-    let body = full.shrink2(Vec2::new(22.0, 20.0));
-    let inner = paint::pedal_enclosure(&painter, body, Color32::from_rgb(128, 14, 22), Color32::from_rgb(38, 4, 8), 7);
+    let body = modern::pedal_shell(&painter, full, &pal);
     let cx = body.center().x;
 
-    // Black graphic panel behind the logo, with claw marks tearing through it.
-    let art = Rect::from_min_max(Pos2::new(inner.left() + 4.0, 248.0), Pos2::new(inner.right() - 4.0, 380.0));
-    paint::rounded_gradient(&painter, art, 10.0, Color32::from_rgb(14, 12, 14), Color32::from_rgb(30, 10, 12));
-    paint::claw_marks(
-        &painter.with_clip_rect(art),
-        Pos2::new(cx + 70.0, art.center().y),
-        150.0,
-        alpha(theme::RAGE_RED, 0.55),
-    );
+    // Header art: red glow and faint claw marks behind the logo.
+    let head = Rect::from_min_max(body.left_top(), Pos2::new(body.right(), body.top() + 140.0));
+    let clip = painter.with_clip_rect(Rect::from_min_max(
+        head.left_top() + Vec2::new(10.0, 10.0),
+        head.right_bottom() - Vec2::new(10.0, 0.0),
+    ));
+    paint::radial_glow(&painter, Pos2::new(cx, head.top() + 60.0), Vec2::new(160.0, 70.0), pal.accent, 0.2);
+    paint::claw_marks(&clip, Pos2::new(cx + 95.0, head.center().y + 6.0), 130.0, alpha(pal.accent, 0.16));
     paint::glow_text(
         &painter,
-        Pos2::new(cx, art.center().y - 10.0),
+        Pos2::new(cx, head.top() + 62.0),
         Align2::CENTER_CENTER,
         "Razorback",
-        theme::logo(58.0),
-        theme::BONE,
-        theme::RAGE_RED,
-        9.0,
+        theme::logo(54.0),
+        pal.text,
+        pal.accent,
+        3.0,
     );
     painter.text(
-        Pos2::new(cx, art.bottom() - 20.0),
+        Pos2::new(cx, head.top() + 106.0),
         Align2::CENTER_CENTER,
-        "T I G H T   O V E R D R I V E",
+        "TIGHT OVERDRIVE",
         theme::label(13.0),
-        alpha(theme::BONE, 0.8),
+        pal.muted,
     );
-
-    // Knobs.
-    let big = 58.0;
-    let row1 = 112.0;
-    let knob = |p| Knob::new(p, setter).diameter(big).style(KnobStyle::Pedal).accent(theme::HOT_YELLOW);
-    let k = knob(&params.drive);
-    rage_ui::place(ui, Pos2::new(cx - 100.0, row1), k.size(), k);
-    let k = knob(&params.tone);
-    rage_ui::place(ui, Pos2::new(cx, row1), k.size(), k);
-    let k = knob(&params.level);
-    rage_ui::place(ui, Pos2::new(cx + 100.0, row1), k.size(), k);
-
-    let k = Knob::new(&params.tight, setter).diameter(36.0).style(KnobStyle::Mini).accent(theme::EMBER);
-    rage_ui::place(ui, Pos2::new(cx - 60.0, 202.0), k.size(), k);
-    rage_ui::place(
-        ui,
-        Pos2::new(cx + 60.0, 200.0),
-        Vec2::new(48.0, 86.0),
-        ToggleSwitch::new(&params.razor, setter, "RAZOR", "SMOOTH"),
-    );
-
-    // LED: lit when engaged, flickers brighter with the signal.
-    let engaged = !params.bypass.value();
-    let lvl = out_level.load(Ordering::Relaxed).min(1.0);
-    let led_level = if engaged { 0.65 + 0.35 * lvl } else { 0.0 };
-    widgets::led(&painter, Pos2::new(cx, 410.0), 6.5, theme::RAGE_RED, led_level);
-
-    // Stomp switch.
-    rage_ui::place(ui, Pos2::new(cx, 480.0), Vec2::splat(74.0), Footswitch::new(&params.bypass, setter));
-    paint::engraved_text(
+    modern::divider(
         &painter,
-        Pos2::new(cx, body.bottom() - 14.0),
-        Align2::CENTER_CENTER,
-        "PowerG  RAGE",
-        theme::label(11.0),
-        alpha(theme::BONE, 0.6),
+        Pos2::new(body.left() + 24.0, head.bottom()),
+        Pos2::new(body.right() - 24.0, head.bottom()),
+        &pal,
     );
+
+    for (i, p) in [&params.drive, &params.tone, &params.level].into_iter().enumerate() {
+        let k = RingKnob::new(p, setter, &pal).diameter(50.0);
+        rage_ui::place(ui, Pos2::new(cx - 100.0 + 100.0 * i as f32, 222.0), k.size(), k);
+    }
+    let k = RingKnob::new(&params.tight, setter, &pal).diameter(38.0);
+    rage_ui::place(ui, Pos2::new(cx - 78.0, 344.0), k.size(), k);
+    let sw = PillSwitch::new(&params.razor, setter, "SMOOTH", "RAZOR", &pal).width(150.0);
+    rage_ui::place(ui, Pos2::new(cx + 62.0, 330.0), sw.size(), sw);
+    painter.text(Pos2::new(cx + 62.0, 358.0), Align2::CENTER_CENTER, "CLIPPING", theme::label(12.0), pal.muted);
+
+    let lvl = out_level.load(Ordering::Relaxed).min(1.0);
+    let pb = PowerButton::new(&params.bypass, setter, &pal).pulse(lvl);
+    rage_ui::place(ui, Pos2::new(cx, 462.0), pb.size(), pb);
 }
