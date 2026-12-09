@@ -1,0 +1,57 @@
+name: Build plugins
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-22.04 }
+          - { name: windows, os: windows-latest }
+          - { name: macos-universal, os: macos-latest }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgl-dev libjack-dev libx11-xcb-dev libxcb1-dev \
+            libxcb-dri2-0-dev libxcb-icccm4-dev libxcursor-dev libxkbcommon-dev libxcb-shape0-dev \
+            libxcb-xfixes0-dev libwayland-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Bundle (Linux / Windows)
+        if: runner.os != 'macOS'
+        shell: bash
+        run: cargo xtask bundle -p razorback -p ragehead --release
+
+      - name: Bundle (macOS universal)
+        if: runner.os == 'macOS'
+        run: cargo xtask bundle-universal -p razorback -p ragehead --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerG-RAGE-${{ matrix.name }}
+          path: |
+            target/bundled/*.vst3
+            target/bundled/*.clap
+          if-no-files-found: error

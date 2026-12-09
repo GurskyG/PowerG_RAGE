@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+    "xtask",
+    "crates/rage-dsp",
+    "crates/rage-ui",
+    "crates/rage-test",
+    "plugins/razorback",
+    "plugins/ragehead",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["PowerG RAGE"]
+
+[workspace.dependencies]
+# nih-plug is not on crates.io; pin a known-good commit so builds are reproducible.
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683", features = ["assert_process_allocs"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
+nih_plug_xtask = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011f41a6d10fc8c7a6084e4f4dee0143683" }
+rage-dsp = { path = "crates/rage-dsp" }
+rage-ui = { path = "crates/rage-ui" }
+rage-test = { path = "crates/rage-test" }
+realfft = "3.4"
+hound = "3.5"
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+rfd = "0.15"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = "none"

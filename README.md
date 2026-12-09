@@ -1,2 +1,109 @@
-# PowerG_RAGE
-Very METAL Chugga Chugga amp mpdels, pedals, IRs and other plugins.
+# PowerG RAGE
+
+Very METAL chugga-chugga amps, pedals, IR cabs and other guitar plugins, written in Rust.
+
+Every amp and pedal is its own **VST3 + CLAP** plugin, so you can chain and route them freely in
+Reaper, Cubase, Ardour, Audacity, Bitwig and friends, on Windows, macOS and Linux. All designs are
+original.
+
+| Razorback (tight overdrive) | Ragehead (3-stage high-gain head + IR cab) |
+|---|---|
+| ![Razorback](docs/images/razorback.png) | ![Ragehead](docs/images/ragehead.png) |
+
+## What's in the box
+
+| Plugin | What it does |
+|---|---|
+| **Razorback** | Tight overdrive to push a high-gain amp. Drive, Tone, Level, Tight (pre-clip bass cut), SMOOTH/RAZOR clipping, stomp switch. |
+| **Ragehead** | Three-stage high-gain amp head. Gate, Gain, Bass, Middle, Treble, Presence, Depth, Master, CRUNCH/RAGE channel, plus a built-in cab section that loads your own IR WAVs (with ◀ ▶ buttons to step through a folder of IRs). |
+
+Under the hood: 4x oversampled clipping stages (no fizzy aliasing), a keyed noise gate, and
+low-latency partitioned FFT convolution for cab IRs.
+
+## Download a build
+
+Every push builds the plugins on GitHub Actions for Windows, macOS (Intel + Apple Silicon) and
+Linux. Open the repo's **Actions** tab, pick the latest green run, and download the
+`PowerG-RAGE-<your OS>` artifact. Then copy the plugins into your plugin folder:
+
+| OS | VST3 | CLAP |
+|---|---|---|
+| Windows | `C:\Program Files\Common Files\VST3` | `C:\Program Files\Common Files\CLAP` |
+| macOS | `~/Library/Audio/Plug-Ins/VST3` | `~/Library/Audio/Plug-Ins/CLAP` |
+| Linux | `~/.vst3` | `~/.clap` |
+
+macOS builds are not code-signed yet. After copying, run
+`xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/PowerG*.vst3` (and the same for CLAP)
+so the DAW is allowed to load them.
+
+Which format to use: **Reaper** and **Bitwig** load both (prefer CLAP). **Cubase**, **Ardour** and
+**Audacity** use VST3.
+
+## Build it yourself
+
+1. Install Rust: <https://rustup.rs>
+2. Linux only, install the system libraries:
+   ```sh
+   sudo apt install libasound2-dev libgl-dev libjack-dev libx11-xcb-dev libxcb1-dev libxcb-dri2-0-dev \
+     libxcb-icccm4-dev libxcursor-dev libxkbcommon-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev pkg-config
+   ```
+3. Build the bundles:
+   ```sh
+   cargo xtask bundle -p razorback -p ragehead --release
+   ```
+   The `.vst3` and `.clap` bundles land in `target/bundled/`.
+4. Or try a plugin without a DAW (standalone app with your audio interface):
+   ```sh
+   cargo run -p ragehead --release -- --help
+   ```
+
+## Big stereo: two different amps from one guitar (Reaper + Scarlett Solo)
+
+1. In Reaper, open **Options → Preferences → Audio → Device**. On Windows pick the
+   **ASIO** driver "Focusrite USB ASIO"; on macOS pick the Scarlett. Use a buffer of 64 or 128
+   samples for low latency.
+2. Make a track called **DI**. Set its input to **Mono → Input 1**, arm it and turn on record
+   monitoring. In its routing (the **Route** button), untick **Master send**.
+3. Make two tracks, **Amp L** and **Amp R**. From the DI track's Route window add a send to each.
+   Pan **Amp L** hard left and **Amp R** hard right.
+4. On **Amp L** add Razorback → Ragehead with one IR. On **Amp R** add Ragehead with different
+   settings and a different IR (or a different amp later on).
+5. Play. Both amps hear the same guitar, you get a huge stereo image, and when you record the DI
+   track you can still change amps and IRs afterwards (re-amping for free).
+
+## Cab IRs (your AI-generated ones)
+
+Ragehead loads any mono or stereo **WAV** (16/24/32-bit int or 32-bit float, any sample rate; it
+is resampled to the project rate). See [docs/IR_GUIDE.md](docs/IR_GUIDE.md) for the format tips.
+The IR path is saved with your DAW project. Put a batch of IRs in one folder and use ◀ ▶ to
+audition them quickly.
+
+## Make your own pedal
+
+```sh
+cargo xtask new-pedal doom_fuzz "Doom Fuzz"
+cargo run -p doom_fuzz --release
+```
+
+That creates `plugins/doom_fuzz/` with a working drive pedal, its own UI and a test, and adds it
+to the workspace. Then describe the sound and look you want to Claude Code and iterate. See
+[docs/NEW_PEDAL.md](docs/NEW_PEDAL.md) and [CLAUDE.md](CLAUDE.md).
+
+## Repository layout
+
+```
+crates/rage-dsp    shared DSP: filters, waveshapers, oversampling, noise gate, IR convolution
+crates/rage-ui     shared look: metal knobs, chicken-head knobs, stomp switch, LEDs, enclosures
+crates/rage-test   offline test harness + synthetic guitar for tests and demo renders
+plugins/razorback  overdrive pedal
+plugins/ragehead   amp head + cab
+templates/pedal    template used by `cargo xtask new-pedal`
+xtask              build helper (`cargo xtask bundle`, `cargo xtask new-pedal`)
+```
+
+Built with [NIH-plug](https://github.com/robbert-vdh/nih-plug) and [egui](https://github.com/emilk/egui).
+Fonts: Metal Mania and Oswald (SIL Open Font License, see `crates/rage-ui/assets/fonts`).
+
+## License
+
+GPL-3.0-or-later (required by the VST3 bindings). See [LICENSE](LICENSE).

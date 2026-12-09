@@ -1,0 +1,4 @@
+[alias]
+# `cargo xtask bundle <plugin> --release` builds VST3 + CLAP bundles into target/bundled/
+# `cargo xtask new-pedal <name>` scaffolds a new plugin from templates/pedal
+xtask = "run --package xtask --release --"

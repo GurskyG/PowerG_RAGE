@@ -1,0 +1,6 @@
+# Human readable names for `cargo xtask bundle`. Add a section for every new plugin.
+[razorback]
+name = "PowerG Razorback"
+
+[ragehead]
+name = "PowerG Ragehead"

@@ -1,0 +1,13 @@
+[package]
+name = "rage-dsp"
+description = "Shared DSP building blocks for PowerG RAGE plugins: filters, waveshapers, oversampling, noise gate, IR convolution"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+realfft = { workspace = true }
+hound = { workspace = true }
+crossbeam-channel = { workspace = true }
+parking_lot = { workspace = true }

@@ -1,0 +1,52 @@
+//! {{Display Name}} UI. Change the colours, the logo text, the art and the knob layout here.
+
+use crate::{{StructName}}Params;
+use nih_plug::prelude::*;
+use nih_plug_egui::{create_egui_editor, egui};
+use rage_ui::egui::{Align2, Color32, Pos2, Rect, Vec2};
+use rage_ui::paint;
+use rage_ui::theme::{self, alpha};
+use rage_ui::widgets::{self, Footswitch, Knob, KnobStyle};
+use std::sync::Arc;
+
+pub const WIDTH: u32 = 360;
+pub const HEIGHT: u32 = 560;
+
+/// Enclosure colours (top and bottom of the gradient) and knob glow colour. Try your own!
+const BODY_TOP: Color32 = Color32::from_rgb(30, 90, 140);
+const BODY_BOTTOM: Color32 = Color32::from_rgb(8, 22, 40);
+const ACCENT: Color32 = theme::HOT_YELLOW;
+
+pub fn create(params: Arc<{{StructName}}Params>) -> Option<Box<dyn Editor>> {
+    create_egui_editor(
+        params.editor_state.clone(),
+        (),
+        |ctx, _| theme::install(ctx),
+        move |ctx, setter, _| rage_ui::canvas(ctx, |ui| draw(ui, &params, setter)),
+    )
+}
+
+fn draw(ui: &mut egui::Ui, params: &{{StructName}}Params, setter: &ParamSetter) {
+    let painter = ui.painter().clone();
+    let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(WIDTH as f32, HEIGHT as f32));
+    paint::gradient_rect(&painter, full, Color32::from_rgb(24, 22, 26), Color32::from_rgb(6, 6, 8));
+    let body = full.shrink2(Vec2::new(22.0, 20.0));
+    let inner = paint::pedal_enclosure(&painter, body, BODY_TOP, BODY_BOTTOM, 3);
+    let cx = body.center().x;
+
+    // Knobs.
+    for (i, p) in [&params.drive, &params.tone, &params.level].into_iter().enumerate() {
+        let k = Knob::new(p, setter).diameter(58.0).style(KnobStyle::Pedal).accent(ACCENT);
+        rage_ui::place(ui, Pos2::new(cx - 100.0 + 100.0 * i as f32, 112.0), k.size(), k);
+    }
+
+    // Logo panel.
+    let art = Rect::from_min_max(Pos2::new(inner.left() + 4.0, 220.0), Pos2::new(inner.right() - 4.0, 350.0));
+    paint::rounded_gradient(&painter, art, 10.0, Color32::from_rgb(12, 12, 14), Color32::from_rgb(24, 24, 30));
+    paint::glow_text(&painter, art.center(), Align2::CENTER_CENTER, "{{Display Name}}", theme::logo(50.0), theme::BONE, ACCENT, 8.0);
+
+    // LED + stomp.
+    widgets::led(&painter, Pos2::new(cx, 395.0), 6.5, theme::RAGE_RED, if params.bypass.value() { 0.0 } else { 1.0 });
+    rage_ui::place(ui, Pos2::new(cx, 465.0), Vec2::splat(74.0), Footswitch::new(&params.bypass, setter));
+    paint::engraved_text(&painter, Pos2::new(cx, body.bottom() - 14.0), Align2::CENTER_CENTER, "PowerG  RAGE", theme::label(11.0), alpha(theme::BONE, 0.6));
+}
