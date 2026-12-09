@@ -7,6 +7,9 @@ members = [
     "crates/rage-test",
     "plugins/razorback",
     "plugins/ragehead",
+    "plugins/velvet_lounge",
+    "plugins/smoke_rings",
+    "plugins/after_hours",
 ]
 
 [workspace.package]

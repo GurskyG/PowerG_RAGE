@@ -26,6 +26,9 @@ pedal/amp under `plugins/`, shared code in `crates/`.
 - **Smooth parameters** that change gain or filters (`.with_smoother(...)`) to avoid zipper noise.
 - **Gain staging:** a DI riff (`rage_test::guitar::chug_riff`) should come out with peaks under
   about 0.8 and RMS above 0.02. Each plugin has a test asserting this; keep it passing.
+- **Families:** RAGE (black/red, Metal Mania logo, `KnobStyle::Pedal`/`ChickenHead`) and Velvet
+  (smoky blue + cream, Pacifico script logo via `theme::script`, `KnobStyle::Cream`). New plugins
+  should match one family unless asked otherwise. Amps use the shared `rage_ui::cab_rack`.
 - **UI:** fixed-size canvas, everything placed with `rage_ui::place(ui, center, size, widget)` and
   painted with `rage_ui::paint`. Reuse `rage_ui` widgets so all plugins look like one family. Put
   new reusable widgets in `rage-ui`, not in a plugin.
@@ -34,8 +37,10 @@ pedal/amp under `plugins/`, shared code in `crates/`.
 ## Layout
 
 ```
-crates/rage-dsp    filters, shapers, oversampler, gate, convolver, IR loading, cab hot-swap
-crates/rage-ui     theme (fonts/colours), widgets (Knob, Footswitch, ToggleSwitch, LEDs), paint
+crates/rage-dsp    filters, shapers, oversampler, gate, delay line + LFO, FDN reverb, convolver,
+                   IR loading, cab hot-swap
+crates/rage-ui     theme (fonts/colours), widgets (Knob, Footswitch, ToggleSwitch, LEDs), paint,
+                   cab_rack (shared amp cab unit)
 crates/rage-test   offline harness: render(plugin, input, channels, sr), synthetic guitar
 plugins/*          one plugin per crate: lib.rs (params + DSP), editor.rs (UI), main.rs (standalone)
 templates/pedal    source for `cargo xtask new-pedal` ({{placeholders}} are filled in)

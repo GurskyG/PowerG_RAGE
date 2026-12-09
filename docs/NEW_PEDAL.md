@@ -40,12 +40,15 @@ ids) and can reuse everything in `rage-dsp` and `rage-ui`.
 | `shaper::{soft_clip, diode_asym, triode, rounded_hard_clip}` | clipping curves |
 | `Oversampler` | wrap any clipping in `os.process(x, \|s\| ...)` to avoid aliasing |
 | `NoiseGate` | keyed gate with hysteresis |
+| `DelayLine`, `Lfo` | interpolated delay lines and modulation for delays, chorus, flanger |
+| `Fdn` | stereo reverb tank |
 | `cab::new` / `Convolver` | IR loading and convolution |
 
 | `rage_ui` | |
 |---|---|
-| `widgets::Knob` | `.style(Pedal \| ChickenHead \| Mini)`, `.accent(color)` |
+| `widgets::Knob` | `.style(Pedal \| ChickenHead \| Mini \| Cream)`, `.accent(color)` |
 | `widgets::Footswitch`, `widgets::ToggleSwitch` | stomp switch, two-way toggle |
 | `widgets::{led, jewel, meter, plate_button}` | LEDs, pilot lamp, level meter, button |
 | `paint::{pedal_enclosure, amp_head, grille, glow_text, claw_marks, radial_glow, ...}` | backgrounds and art |
-| `theme` | colours and fonts (`theme::logo(size)` is the metal font) |
+| `theme` | colours and fonts (`theme::logo(size)` metal, `theme::script(size)` jazzy script) |
+| `cab_rack` | the IR cab unit every amp shares |

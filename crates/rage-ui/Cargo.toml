@@ -9,3 +9,6 @@ authors.workspace = true
 [dependencies]
 nih_plug = { workspace = true }
 nih_plug_egui = { workspace = true }
+rage-dsp = { workspace = true }
+rfd = { workspace = true }
+parking_lot = { workspace = true }

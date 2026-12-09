@@ -42,11 +42,12 @@ jobs:
       - name: Bundle (Linux / Windows)
         if: runner.os != 'macOS'
         shell: bash
-        run: cargo xtask bundle -p razorback -p ragehead --release
+        # Every crate in plugins/ is bundled, so new pedals show up automatically.
+        run: cargo xtask bundle $(for d in plugins/*/; do printf -- '-p %s ' "$(basename "$d")"; done) --release
 
       - name: Bundle (macOS universal)
         if: runner.os == 'macOS'
-        run: cargo xtask bundle-universal -p razorback -p ragehead --release
+        run: cargo xtask bundle-universal $(for d in plugins/*/; do printf -- '-p %s ' "$(basename "$d")"; done) --release
 
       - uses: actions/upload-artifact@v4
         with:

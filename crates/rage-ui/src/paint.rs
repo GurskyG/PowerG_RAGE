@@ -133,7 +133,12 @@ pub fn radial_glow(painter: &Painter, center: Pos2, radius: Vec2, color: Color32
 
 /// Speckled vinyl covering, like tolex on an amp.
 pub fn tolex(painter: &Painter, rect: Rect, seed: u32) {
-    painter.rect_filled(rect, 10.0, Color32::from_rgb(16, 15, 17));
+    tolex_colored(painter, rect, Color32::from_rgb(16, 15, 17), seed);
+}
+
+/// Tolex in any colour.
+pub fn tolex_colored(painter: &Painter, rect: Rect, base: Color32, seed: u32) {
+    painter.rect_filled(rect, 10.0, base);
     let mut rng = Lcg::new(seed);
     let count = (rect.area() / 18.0) as usize;
     for _ in 0..count {
@@ -238,26 +243,44 @@ pub fn pedal_enclosure(painter: &Painter, rect: Rect, top: Color32, bottom: Colo
     rect.shrink(18.0)
 }
 
+/// Colours for [`amp_head_styled`].
+#[derive(Clone, Copy, Debug)]
+pub struct AmpStyle {
+    pub tolex: Color32,
+    pub piping: Color32,
+    pub plate_top: Color32,
+    pub plate_bottom: Color32,
+    pub brushed: f32,
+}
+
+impl Default for AmpStyle {
+    /// Black tolex, chrome piping, dark brushed steel: the RAGE look.
+    fn default() -> Self {
+        Self {
+            tolex: Color32::from_rgb(16, 15, 17),
+            piping: theme::STEEL,
+            plate_top: Color32::from_rgb(58, 60, 66),
+            plate_bottom: Color32::from_rgb(22, 22, 26),
+            brushed: 0.14,
+        }
+    }
+}
+
 /// Amp head: tolex box, chrome piping and a brushed-steel faceplate. Returns the faceplate rect.
 pub fn amp_head(painter: &Painter, rect: Rect, seed: u32) -> Rect {
+    amp_head_styled(painter, rect, seed, AmpStyle::default())
+}
+
+/// Amp head in custom colours. Returns the faceplate rect.
+pub fn amp_head_styled(painter: &Painter, rect: Rect, seed: u32, style: AmpStyle) -> Rect {
     shadow(painter, rect, 14.0, 18.0);
-    tolex(painter, rect, seed);
+    tolex_colored(painter, rect, style.tolex, seed);
     let face = rect.shrink2(Vec2::new(26.0, 22.0));
-    // Chrome piping around the faceplate.
-    painter.rect_stroke(
-        face.expand(5.0),
-        8.0,
-        Stroke::new(3.0_f32, theme::STEEL),
-        nih_plug_egui::egui::StrokeKind::Middle,
-    );
-    painter.rect_stroke(
-        face.expand(6.5),
-        9.0,
-        Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.35)),
-        nih_plug_egui::egui::StrokeKind::Middle,
-    );
-    rounded_gradient(painter, face, 6.0, Color32::from_rgb(58, 60, 66), Color32::from_rgb(22, 22, 26));
-    brushed(&painter.with_clip_rect(face), face, 0.14, seed ^ 0x55);
+    let kind = nih_plug_egui::egui::StrokeKind::Middle;
+    painter.rect_stroke(face.expand(5.0), 8.0, Stroke::new(3.0_f32, style.piping), kind);
+    painter.rect_stroke(face.expand(6.5), 9.0, Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.35)), kind);
+    rounded_gradient(painter, face, 6.0, style.plate_top, style.plate_bottom);
+    brushed(&painter.with_clip_rect(face), face, style.brushed, seed ^ 0x55);
     face
 }
 
@@ -279,4 +302,33 @@ pub fn claw_marks(painter: &Painter, center: Pos2, size: f32, color: Color32) {
             painter.line_segment([pts[w], pts[w + 1]], Stroke::new(width, color));
         }
     }
+}
+
+/// Crescent moon: a disc of radius `r` at `center` with a disc of radius `bite_r` at
+/// `center + bite_offset` cut out of it. `bite_offset` must be shorter than `bite_r`.
+pub fn crescent(painter: &Painter, center: Pos2, r: f32, bite_offset: Vec2, bite_r: f32, color: Color32) {
+    let seg = 96;
+    let mut mesh = Mesh::default();
+    let mut prev: Option<(u32, u32)> = None;
+    for i in 0..=seg {
+        let ang = i as f32 / seg as f32 * TAU;
+        let u = Vec2::angled(ang);
+        // Where the ray from the centre leaves the bite circle.
+        let b = u.dot(bite_offset);
+        let disc = b * b - bite_offset.length_sq() + bite_r * bite_r;
+        let s = if disc >= 0.0 { b + disc.sqrt() } else { 0.0 };
+        if s < r {
+            let a = mesh.vertices.len() as u32;
+            mesh.colored_vertex(center + u * s.max(0.0), color);
+            mesh.colored_vertex(center + u * r, color);
+            if let Some((p0, p1)) = prev {
+                mesh.add_triangle(p0, p1, a);
+                mesh.add_triangle(p1, a + 1, a);
+            }
+            prev = Some((a, a + 1));
+        } else {
+            prev = None;
+        }
+    }
+    painter.add(Shape::mesh(mesh));
 }

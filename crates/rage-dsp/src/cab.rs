@@ -40,18 +40,31 @@ pub struct CabLoader {
     tx: Sender<Box<Convolver>>,
     trash: Receiver<Box<Convolver>>,
     status: Mutex<CabStatus>,
+    default_ir: fn(f32) -> Vec<f32>,
+    default_name: &'static str,
 }
 
-/// Create a connected engine + loader pair, starting with the built-in cab.
+/// Create a connected engine + loader pair, starting with the built-in high-gain 4x12 cab.
 pub fn new(sample_rate: f32) -> (CabEngine, Arc<CabLoader>) {
+    new_with_default(sample_rate, ir::default_cab, "Built-in V4x12")
+}
+
+/// Like [`new`], with your own built-in IR generator and its display name.
+pub fn new_with_default(
+    sample_rate: f32,
+    default_ir: fn(f32) -> Vec<f32>,
+    default_name: &'static str,
+) -> (CabEngine, Arc<CabLoader>) {
     let (tx, rx) = bounded(4);
     let (trash_tx, trash_rx) = bounded(8);
-    let engine = CabEngine { conv: Box::new(Convolver::new(&ir::default_cab(sample_rate))), rx, trash: trash_tx };
+    let engine = CabEngine { conv: Box::new(Convolver::new(&default_ir(sample_rate))), rx, trash: trash_tx };
     let loader = Arc::new(CabLoader {
         sample_rate: AtomicU32::new(sample_rate.to_bits()),
         tx,
         trash: trash_rx,
-        status: Mutex::new(CabStatus { name: "Built-in V4x12".into(), ..Default::default() }),
+        status: Mutex::new(CabStatus { name: default_name.into(), ..Default::default() }),
+        default_ir,
+        default_name,
     });
     (engine, loader)
 }
@@ -89,13 +102,13 @@ impl CabEngine {
         loader.sample_rate.store(sample_rate.to_bits(), Ordering::Relaxed);
         let path = loader.status().path;
         let samples = if path.is_empty() {
-            ir::default_cab(sample_rate)
+            (loader.default_ir)(sample_rate)
         } else {
             match ir::load_wav(Path::new(&path), sample_rate) {
                 Ok(s) => s,
                 Err(e) => {
                     loader.status.lock().error = Some(e);
-                    ir::default_cab(sample_rate)
+                    (loader.default_ir)(sample_rate)
                 }
             }
         };
@@ -117,7 +130,7 @@ impl CabLoader {
     pub fn set_path(&self, path: &str) {
         let mut s = self.status.lock();
         s.path = path.to_string();
-        s.name = display_name(path);
+        s.name = display_name(path, self.default_name);
     }
 
     /// Load a WAV in the background. An empty path loads the built-in cab.
@@ -128,14 +141,14 @@ impl CabLoader {
         std::thread::spawn(move || {
             let sr = this.sample_rate();
             let path_str = path.to_string_lossy().to_string();
-            let result = if path_str.is_empty() { Ok(ir::default_cab(sr)) } else { ir::load_wav(&path, sr) };
+            let result = if path_str.is_empty() { Ok((this.default_ir)(sr)) } else { ir::load_wav(&path, sr) };
             let mut status = this.status.lock();
             status.loading = false;
             match result {
                 Ok(samples) => {
                     let _ = this.tx.try_send(Box::new(Convolver::new(&samples)));
                     status.path = path_str.clone();
-                    status.name = display_name(&path_str);
+                    status.name = display_name(&path_str, this.default_name);
                     status.error = None;
                 }
                 Err(e) => status.error = Some(e),
@@ -163,9 +176,9 @@ impl CabLoader {
     }
 }
 
-fn display_name(path: &str) -> String {
+fn display_name(path: &str, default_name: &str) -> String {
     if path.is_empty() {
-        return "Built-in V4x12".into();
+        return default_name.into();
     }
     Path::new(path).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path.into())
 }

@@ -81,3 +81,37 @@ pub fn chug_riff(sr: f32) -> Vec<f32> {
     add(&mut buf, 16.0 * eighth + 0.05, e, 2.0, 0.0, true, sr, 99);
     buf
 }
+
+/// About seven seconds of soft strummed jazz voicings (ii-V-I: Dm9, G13, Cmaj9, A7#5) at DI level,
+/// for clean amps, delays and reverbs.
+pub fn jazz_chords(sr: f32) -> Vec<f32> {
+    let mut buf = vec![0.0; (7.5 * sr) as usize];
+    let chords: [&[f32]; 4] = [
+        &[50.0, 53.0, 57.0, 60.0, 64.0], // Dm9: D F A C E
+        &[43.0, 53.0, 59.0, 64.0],       // G13 shell: G F B E
+        &[48.0, 52.0, 59.0, 62.0],       // Cmaj9: C E B D
+        &[45.0, 55.0, 61.0, 65.0],       // A7#5: A G C# F
+    ];
+    for (c, chord) in chords.iter().enumerate() {
+        let start = c as f32 * 1.6;
+        for (i, &note) in chord.iter().enumerate() {
+            // Gentle downstroke: each string 18 ms later, a bit quieter.
+            let f = 440.0 * 2f32.powf((note - 69.0) / 12.0);
+            let s = ((start + i as f32 * 0.018) * sr) as usize;
+            let tone = pluck(f, 2.4, 0.0, sr, (c * 10 + i) as u32 + 7);
+            for (k, v) in tone.into_iter().enumerate() {
+                if let Some(o) = buf.get_mut(s + k) {
+                    *o += v * 0.7;
+                }
+            }
+        }
+    }
+    // Neck pickup: roll off the top end.
+    let a = (-2.0 * std::f32::consts::PI * 2500.0 / sr).exp();
+    let mut z = 0.0;
+    for v in buf.iter_mut() {
+        z = *v + a * (z - *v);
+        *v = z;
+    }
+    buf
+}

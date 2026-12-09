@@ -15,7 +15,6 @@ nih_plug_egui = { workspace = true }
 rage-dsp = { workspace = true }
 rage-ui = { workspace = true }
 parking_lot = { workspace = true }
-rfd = { workspace = true }
 
 [dev-dependencies]
 rage-test = { workspace = true }

@@ -14,9 +14,25 @@ pub const EMBER: Color32 = Color32::from_rgb(255, 96, 20);
 pub const HOT_YELLOW: Color32 = Color32::from_rgb(255, 196, 60);
 pub const TOXIC: Color32 = Color32::from_rgb(120, 255, 90);
 
+// "Velvet" family (clean amp, delay, reverb): smoky blue with cream.
+pub const SMOKE_BLUE: Color32 = Color32::from_rgb(70, 98, 128);
+pub const MIDNIGHT: Color32 = Color32::from_rgb(16, 24, 38);
+pub const CREAM: Color32 = Color32::from_rgb(242, 232, 206);
+pub const BRASS: Color32 = Color32::from_rgb(214, 176, 104);
+pub const SOFT_AMBER: Color32 = Color32::from_rgb(255, 190, 110);
+
 /// Font family used for logos and big titles.
 pub fn logo_family() -> FontFamily {
     FontFamily::Name("rage-logo".into())
+}
+
+/// Font family for script logos (the jazzy "Velvet" family).
+pub fn script_family() -> FontFamily {
+    FontFamily::Name("rage-script".into())
+}
+
+pub fn script(size: f32) -> FontId {
+    FontId::new(size, script_family())
 }
 
 pub fn logo(size: f32) -> FontId {
@@ -37,7 +53,12 @@ pub fn install(ctx: &egui::Context) {
     fonts
         .font_data
         .insert("oswald".into(), Arc::new(FontData::from_static(include_bytes!("../assets/fonts/Oswald.ttf"))));
+    fonts.font_data.insert(
+        "pacifico".into(),
+        Arc::new(FontData::from_static(include_bytes!("../assets/fonts/Pacifico-Regular.ttf"))),
+    );
     fonts.families.insert(logo_family(), vec!["metal-mania".into(), "oswald".into()]);
+    fonts.families.insert(script_family(), vec!["pacifico".into(), "oswald".into()]);
     fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "oswald".into());
     ctx.set_fonts(fonts);
 

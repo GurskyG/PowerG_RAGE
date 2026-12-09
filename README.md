@@ -6,9 +6,19 @@ Every amp and pedal is its own **VST3 + CLAP** plugin, so you can chain and rout
 Reaper, Cubase, Ardour, Audacity, Bitwig and friends, on Windows, macOS and Linux. All designs are
 original.
 
+### RAGE family (high gain)
+
 | Razorback (tight overdrive) | Ragehead (3-stage high-gain head + IR cab) |
 |---|---|
 | ![Razorback](docs/images/razorback.png) | ![Ragehead](docs/images/ragehead.png) |
+
+### Velvet family (warm cleans, smoky blue and cream)
+
+![Velvet Lounge](docs/images/velvet_lounge.png)
+
+| Smoke Rings (analog delay) | After Hours (reverb) |
+|---|---|
+| ![Smoke Rings](docs/images/smoke_rings.png) | ![After Hours](docs/images/after_hours.png) |
 
 ## What's in the box
 
@@ -16,6 +26,9 @@ original.
 |---|---|
 | **Razorback** | Tight overdrive to push a high-gain amp. Drive, Tone, Level, Tight (pre-clip bass cut), SMOOTH/RAZOR clipping, stomp switch. |
 | **Ragehead** | Three-stage high-gain amp head. Gate, Gain, Bass, Middle, Treble, Presence, Depth, Master, CRUNCH/RAGE channel, plus a built-in cab section that loads your own IR WAVs (with ◀ ▶ buttons to step through a folder of IRs). |
+| **Velvet Lounge** | Warm clean amp for jazz and smooth cleans. Volume, Bright switch, Bass, Middle, Treble, Warmth (rolls off the highs and gently squashes the power tubes), Master, and the same IR cab section with a warm open-back built-in cab. |
+| **Smoke Rings** | Analog-style delay. Time (30 ms to 1 s, glides in pitch when you turn it), Repeats (runs away into saturated oscillation near max), Mix, Tone (darker repeats), Wobble (tape-ish drift). Repeats ring out when you bypass it. |
+| **After Hours** | Lush stereo reverb. Decay (0.3 to 12 s), Size, Mix, Tone, Pre-delay. A mono guitar comes out as a wide stereo tail. |
 
 Under the hood: 4x oversampled clipping stages (no fizzy aliasing), a keyed noise gate, and
 low-latency partitioned FFT convolution for cab IRs.
@@ -49,7 +62,7 @@ Which format to use: **Reaper** and **Bitwig** load both (prefer CLAP). **Cubase
    ```
 3. Build the bundles:
    ```sh
-   cargo xtask bundle -p razorback -p ragehead --release
+   cargo xtask bundle -p razorback -p ragehead -p velvet_lounge -p smoke_rings -p after_hours --release
    ```
    The `.vst3` and `.clap` bundles land in `target/bundled/`.
 4. Or try a plugin without a DAW (standalone app with your audio interface):
@@ -95,14 +108,17 @@ to the workspace. Then describe the sound and look you want to Claude Code and i
 crates/rage-dsp    shared DSP: filters, waveshapers, oversampling, noise gate, IR convolution
 crates/rage-ui     shared look: metal knobs, chicken-head knobs, stomp switch, LEDs, enclosures
 crates/rage-test   offline test harness + synthetic guitar for tests and demo renders
-plugins/razorback  overdrive pedal
-plugins/ragehead   amp head + cab
+plugins/razorback      overdrive pedal
+plugins/ragehead       high-gain amp head + cab
+plugins/velvet_lounge  warm clean amp + cab
+plugins/smoke_rings    analog-style delay
+plugins/after_hours    reverb
 templates/pedal    template used by `cargo xtask new-pedal`
 xtask              build helper (`cargo xtask bundle`, `cargo xtask new-pedal`)
 ```
 
 Built with [NIH-plug](https://github.com/robbert-vdh/nih-plug) and [egui](https://github.com/emilk/egui).
-Fonts: Metal Mania and Oswald (SIL Open Font License, see `crates/rage-ui/assets/fonts`).
+Fonts: Metal Mania, Pacifico and Oswald (SIL Open Font License, see `crates/rage-ui/assets/fonts`).
 
 ## License
 

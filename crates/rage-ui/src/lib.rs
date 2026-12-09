@@ -8,6 +8,7 @@
 //! Plugins position widgets absolutely with `ui.put(rect, widget)` on a fixed-size canvas, which
 //! keeps layouts pixel-exact and easy to describe when vibe coding a new design.
 
+pub mod cab_rack;
 pub mod paint;
 pub mod theme;
 pub mod widgets;

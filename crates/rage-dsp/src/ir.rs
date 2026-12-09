@@ -124,6 +124,35 @@ pub fn default_cab(sr: f32) -> Vec<f32> {
     prepare(ir, sr)
 }
 
+/// A built-in, original warm open-back "2x12" voicing for clean and jazz amps: soft lows,
+/// rounded highs, no fizz.
+pub fn default_cab_warm(sr: f32) -> Vec<f32> {
+    let mut stages = [Biquad::default(); 6];
+    stages[0].set_highpass(62.0, 0.7, sr);
+    stages[1].set_peaking(140.0, 1.0, 2.0, sr); // open-back bloom
+    stages[2].set_peaking(1250.0, 1.0, 2.0, sr); // vocal warmth
+    stages[3].set_peaking(2800.0, 2.0, -2.5, sr); // tame the pick attack
+    stages[4].set_lowpass(4300.0, 0.7, sr);
+    stages[5].set_lowpass(5600.0, 0.6, sr);
+    let len = (0.06 * sr) as usize;
+    let reflect = (0.0012 * sr) as usize; // open back: a softer, later reflection
+    let mut ir = vec![0.0f32; len];
+    for (i, v) in ir.iter_mut().enumerate() {
+        let mut x = if i == 0 {
+            1.0
+        } else if i == reflect {
+            -0.12
+        } else {
+            0.0
+        };
+        for s in stages.iter_mut() {
+            x = s.process(x);
+        }
+        *v = x;
+    }
+    prepare(ir, sr)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

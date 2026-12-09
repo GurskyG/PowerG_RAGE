@@ -31,6 +31,8 @@ pub enum KnobStyle {
     ChickenHead,
     /// Small knob for secondary controls.
     Mini,
+    /// Vintage cream knob with a printed 1..10 scale. For the "Velvet" family.
+    Cream,
 }
 
 pub struct Knob<'a, P: Param> {
@@ -142,6 +144,7 @@ impl<P: Param> Widget for Knob<'_, P> {
                 draw_pedal_knob(&painter, center, r, norm, mod_norm, self.accent, active)
             }
             KnobStyle::ChickenHead => draw_chicken_head(&painter, center, r, norm, self.accent, active),
+            KnobStyle::Cream => draw_cream(&painter, center, r, norm, self.accent, self.label_color, active),
         }
 
         // Label, or the live value while interacting.
@@ -275,6 +278,61 @@ fn draw_chicken_head(painter: &egui::Painter, center: Pos2, r: f32, norm: f32, a
     // Bone line on the pointer.
     painter.line_segment([center + d * r * 0.05, tip - d * r * 0.06], Stroke::new(r * 0.08, theme::BONE));
     radial_circle(painter, center, r * 0.18, theme::STEEL, Color32::from_rgb(20, 20, 22), Vec2::new(-0.3, -0.3));
+}
+
+fn draw_cream(painter: &egui::Painter, center: Pos2, r: f32, norm: f32, accent: Color32, print: Color32, active: bool) {
+    // Printed scale 1..10 with dots between.
+    for i in 0..=18 {
+        let t = i as f32 / 18.0;
+        let d = dir(angle_for(t));
+        let lit = t <= norm + 1e-4;
+        let c = if lit { mix(accent, Color32::WHITE, 0.3) } else { alpha(print, 0.6) };
+        if i % 2 == 0 {
+            painter.text(
+                center + d * r * 1.42,
+                Align2::CENTER_CENTER,
+                (i / 2 + 1).to_string(),
+                theme::label(r * 0.3),
+                c,
+            );
+        } else {
+            painter.circle_filled(center + d * r * 1.38, r * 0.04, c);
+        }
+    }
+    if active {
+        painter.circle_filled(center, r * 1.15, alpha(accent, 0.14));
+    }
+    // Soft shadow, ridged skirt, domed cream cap.
+    painter.circle_filled(center + Vec2::new(r * 0.06, r * 0.16), r * 1.04, alpha(Color32::BLACK, 0.5));
+    radial_circle(
+        painter,
+        center,
+        r,
+        Color32::from_rgb(226, 214, 186),
+        Color32::from_rgb(150, 136, 108),
+        Vec2::new(-0.3, -0.4),
+    );
+    for i in 0..40 {
+        let d = dir(i as f32 / 40.0 * 2.0 * PI);
+        painter
+            .line_segment([center + d * r * 0.86, center + d * r], Stroke::new(1.0_f32, alpha(Color32::BLACK, 0.18)));
+    }
+    radial_circle(
+        painter,
+        center,
+        r * 0.78,
+        Color32::from_rgb(255, 250, 236),
+        Color32::from_rgb(214, 200, 170),
+        Vec2::new(-0.35, -0.45),
+    );
+    painter.circle_stroke(center, r * 0.78, Stroke::new(1.0_f32, alpha(Color32::BLACK, 0.2)));
+    painter.circle_filled(center + Vec2::new(-r * 0.25, -r * 0.3), r * 0.2, alpha(Color32::WHITE, 0.45));
+    // Dark pointer line.
+    let d = dir(angle_for(norm));
+    painter.line_segment(
+        [center + d * r * 0.2, center + d * r * 0.95],
+        Stroke::new(r * 0.09, Color32::from_rgb(40, 34, 30)),
+    );
 }
 
 /// Chrome stomp switch that toggles a `BoolParam` (or anything with two states).
