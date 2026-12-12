@@ -12,7 +12,9 @@ pub mod delay;
 pub mod filters;
 pub mod gate;
 pub mod ir;
+pub mod meter;
 pub mod oversample;
+pub mod phaser;
 pub mod reverb;
 pub mod shaper;
 
@@ -20,7 +22,9 @@ pub use convolver::Convolver;
 pub use delay::{DelayLine, Lfo};
 pub use filters::{Biquad, DcBlocker, OnePole};
 pub use gate::NoiseGate;
+pub use meter::{pan_gains, SampleTap};
 pub use oversample::Oversampler;
+pub use phaser::Phaser;
 pub use reverb::Fdn;
 
 /// Convert decibels to linear gain.

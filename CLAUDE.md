@@ -29,6 +29,9 @@ pedal/amp under `plugins/`, shared code in `crates/`.
 - **Look:** the modern design kit in `rage_ui::modern` (flat cards, `RingKnob`, `PillSwitch`,
   `PowerButton`, `meter_h`). Families are palettes: `modern::RAGE` (black/red, Metal Mania logo via
   `theme::logo`) and `modern::VELVET` (smoky blue + cream, Pacifico script via `theme::script`).
+  The premium **Luxe** series (`rage_ui::luxe`: `LUXE` palette or `luxe::with_accent`,
+  `faceplate`, `nameplate`, `screen` + `glass`, `recess`, `LedButton`, `XyNode`, `Analyzer`,
+  `RingKnob::knurl(true).ticks(11)`) is for studio-grade units: Mirage, Contrail, Prism, Quadrant.
   New plugins use one of them unless asked otherwise. Pedals start with `modern::pedal_shell`;
   amps use the shared `rage_ui::cab_rack`. The older skeuomorphic widgets (`widgets::Knob`,
   `Footswitch`, enclosures) are kept for retro designs only.
@@ -40,8 +43,8 @@ pedal/amp under `plugins/`, shared code in `crates/`.
 ## Layout
 
 ```
-crates/rage-dsp    filters, shapers, oversampler, gate, delay line + LFO, FDN reverb, convolver,
-                   IR loading, cab hot-swap
+crates/rage-dsp    filters, shapers, oversampler, gate, delay line + LFO, phaser, FDN reverb,
+                   convolver, IR loading, cab hot-swap, SampleTap (audio -> UI), pan_gains
 crates/rage-ui     theme (fonts/colours), widgets (Knob, Footswitch, ToggleSwitch, LEDs), paint,
                    cab_rack (shared amp cab unit)
 crates/rage-test   offline harness: render(plugin, input, channels, sr), synthetic guitar

@@ -13,3 +13,15 @@ name = "PowerG Smoke Rings"
 
 [after_hours]
 name = "PowerG After Hours"
+
+[mirage]
+name = "PowerG Mirage"
+
+[contrail]
+name = "PowerG Contrail"
+
+[prism]
+name = "PowerG Prism"
+
+[quadrant]
+name = "PowerG Quadrant"

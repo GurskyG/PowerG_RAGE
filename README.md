@@ -20,6 +20,16 @@ original.
 |---|---|
 | ![Smoke Rings](docs/images/smoke_rings.png) | ![After Hours](docs/images/after_hours.png) |
 
+### Luxe series (studio grade: graphite, champagne gold, glass displays)
+
+| Mirage (stereo delay + phaser) | Contrail (stereo flanger) |
+|---|---|
+| ![Mirage](docs/images/mirage.png) | ![Contrail](docs/images/contrail.png) |
+
+![Prism](docs/images/prism.png)
+
+![Quadrant](docs/images/quadrant.png)
+
 ## What's in the box
 
 | Plugin | What it does |
@@ -29,6 +39,10 @@ original.
 | **Velvet Lounge** | Warm clean amp for jazz and smooth cleans. Volume, Bright switch, Bass, Middle, Treble, Warmth (rolls off the highs and gently squashes the power tubes), Master, and the same IR cab section with a warm open-back built-in cab. |
 | **Smoke Rings** | Analog-style delay. Time (30 ms to 1 s, glides in pitch when you turn it), Repeats (runs away into saturated oscillation near max), Mix, Tone (darker repeats), Wobble (tape-ish drift). Repeats ring out when you bypass it. |
 | **After Hours** | Lush stereo reverb. Decay (0.3 to 12 s), Size, Mix, Tone, Pre-delay. A mono guitar comes out as a wide stereo tail. |
+| **Mirage** | Premium stereo delay with a phaser built into the repeats. Time (20 ms to 2 s), Feedback, Tone, Mod, Mix, Ping-Pong; phaser Rate, Depth, Resonance and on/off. Only the echoes are phased, your dry signal stays clean. Trails ring out on bypass. |
+| **Contrail** | Stereo flanger. Rate, Depth, Manual (start of the sweep), Regen (-95 to +95 %, negative for the hollow flavour), Mix (noon = deepest notches, full = vibrato), Width (stereo LFO offset). Live comb-filter display. |
+| **Prism** | Five-band parametric EQ: low shelf, three peaking bands with Q, high shelf, ±15 dB each, plus output. Drag the band nodes on the display; live spectrum analyser behind the curve. |
+| **Quadrant** | Four-slot stereo IR loader. Each slot: its own IR (load, ◀ ▶ browse, built-in), Level, Pan, Delay (0 to 35 ms), Low Cut (20 to 500 Hz), High Cut (2 to 20 kHz), polarity flip, on/off. A "stage" view shows where each cab sits. Four built-in voicings so it sounds good before you load your own IRs. |
 
 Under the hood: 4x oversampled clipping stages (no fizzy aliasing), a keyed noise gate, and
 low-latency partitioned FFT convolution for cab IRs.
@@ -62,7 +76,8 @@ Which format to use: **Reaper** and **Bitwig** load both (prefer CLAP). **Cubase
    ```
 3. Build the bundles:
    ```sh
-   cargo xtask bundle -p razorback -p ragehead -p velvet_lounge -p smoke_rings -p after_hours --release
+   cargo xtask bundle -p razorback -p ragehead -p velvet_lounge -p smoke_rings -p after_hours \
+     -p mirage -p contrail -p prism -p quadrant --release
    ```
    The `.vst3` and `.clap` bundles land in `target/bundled/`.
 4. Or try a plugin without a DAW (standalone app with your audio interface):
@@ -106,13 +121,17 @@ to the workspace. Then describe the sound and look you want to Claude Code and i
 
 ```
 crates/rage-dsp    shared DSP: filters, waveshapers, oversampling, noise gate, IR convolution
-crates/rage-ui     shared look: metal knobs, chicken-head knobs, stomp switch, LEDs, enclosures
+crates/rage-ui     shared look: modern + Luxe kits, knobs, switches, LEDs, glass displays, analyser
 crates/rage-test   offline test harness + synthetic guitar for tests and demo renders
 plugins/razorback      overdrive pedal
 plugins/ragehead       high-gain amp head + cab
 plugins/velvet_lounge  warm clean amp + cab
 plugins/smoke_rings    analog-style delay
 plugins/after_hours    reverb
+plugins/mirage         stereo delay with built-in phaser
+plugins/contrail       stereo flanger
+plugins/prism          5-band parametric EQ + analyser
+plugins/quadrant       4-slot stereo IR loader
 templates/pedal    template used by `cargo xtask new-pedal`
 xtask              build helper (`cargo xtask bundle`, `cargo xtask new-pedal`)
 ```

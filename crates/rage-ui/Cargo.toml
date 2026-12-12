@@ -12,3 +12,4 @@ nih_plug_egui = { workspace = true }
 rage-dsp = { workspace = true }
 rfd = { workspace = true }
 parking_lot = { workspace = true }
+realfft = { workspace = true }

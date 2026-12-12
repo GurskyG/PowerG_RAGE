@@ -41,6 +41,8 @@ ids) and can reuse everything in `rage-dsp` and `rage-ui`.
 | `Oversampler` | wrap any clipping in `os.process(x, \|s\| ...)` to avoid aliasing |
 | `NoiseGate` | keyed gate with hysteresis |
 | `DelayLine`, `Lfo` | interpolated delay lines and modulation for delays, chorus, flanger |
+| `Phaser` | multi-stage all-pass phaser with feedback |
+| `SampleTap`, `pan_gains` | lock-free audio-to-UI sample feed (for analysers), constant-power pan |
 | `Fdn` | stereo reverb tank |
 | `cab::new` / `Convolver` | IR loading and convolution |
 
@@ -48,6 +50,8 @@ ids) and can reuse everything in `rage-dsp` and `rage-ui`.
 |---|---|
 | `modern::{RingKnob, PillSwitch, PowerButton, button, meter_h}` | the modern controls (use these) |
 | `modern::{RAGE, VELVET, Palette, pedal_shell, card, section_label}` | palettes and layout pieces |
+| `luxe::{LUXE, with_accent, faceplate, nameplate, screen, glass, recess, section}` | the premium Luxe series look |
+| `luxe::{LedButton, XyNode, Analyzer, freq_grid, readout, meter_v}` | latching LED buttons, draggable graph nodes, spectrum analyser |
 | `widgets::Knob` | `.style(Pedal \| ChickenHead \| Mini \| Cream)`, `.accent(color)` |
 | `widgets::Footswitch`, `widgets::ToggleSwitch` | stomp switch, two-way toggle |
 | `widgets::{led, jewel, meter, plate_button}` | LEDs, pilot lamp, level meter, button |

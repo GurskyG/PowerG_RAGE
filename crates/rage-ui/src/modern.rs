@@ -149,11 +149,15 @@ pub struct RingKnob<'a, P: Param> {
     label: Option<String>,
     /// Fill the ring from the centre (for cut/boost controls).
     bipolar: bool,
+    /// Number of scale ticks printed around the knob (0 = none).
+    ticks: usize,
+    /// Machined metal cap with a knurled edge (the Luxe look).
+    knurl: bool,
 }
 
 impl<'a, P: Param> RingKnob<'a, P> {
     pub fn new(param: &'a P, setter: &'a ParamSetter<'a>, pal: &Palette) -> Self {
-        Self { param, setter, diameter: 52.0, pal: *pal, label: None, bipolar: false }
+        Self { param, setter, diameter: 52.0, pal: *pal, label: None, bipolar: false, ticks: 0, knurl: false }
     }
     pub fn diameter(mut self, d: f32) -> Self {
         self.diameter = d;
@@ -165,6 +169,21 @@ impl<'a, P: Param> RingKnob<'a, P> {
     }
     pub fn bipolar(mut self, b: bool) -> Self {
         self.bipolar = b;
+        self
+    }
+    /// Print `n` scale ticks around the ring (11 gives a classic 0..10 scale).
+    pub fn ticks(mut self, n: usize) -> Self {
+        self.ticks = n;
+        self
+    }
+    /// Machined, knurled metal cap.
+    pub fn knurl(mut self, k: bool) -> Self {
+        self.knurl = k;
+        self
+    }
+    /// Override the ring colour (e.g. one colour per EQ band).
+    pub fn accent(mut self, c: Color32) -> Self {
+        self.pal.accent = c;
         self
     }
     pub fn size(&self) -> Vec2 {
@@ -205,17 +224,64 @@ impl<P: Param> Widget for RingKnob<'_, P> {
         let end = center + dir(START + SWEEP * norm) * ring_r;
         painter.circle_filled(end, w * 0.9, mix(pal.accent, Color32::WHITE, 0.35));
 
+        // Scale ticks outside the ring.
+        if self.ticks > 1 {
+            for i in 0..self.ticks {
+                let t = i as f32 / (self.ticks - 1) as f32;
+                let d = dir(START + SWEEP * t);
+                let major = i == 0 || i == self.ticks - 1 || (self.ticks == 11 && i == 5);
+                let (a, b) = (ring_r + w + 2.5, ring_r + w + if major { 7.0 } else { 5.0 });
+                let col =
+                    if t <= norm + 1e-3 && !self.bipolar { alpha(pal.accent, 0.75) } else { alpha(pal.muted, 0.45) };
+                painter.line_segment([center + d * a, center + d * b], Stroke::new(1.2_f32, col));
+            }
+        }
+
         // Cap with soft shadow and a subtle dome.
         painter.circle_filled(center + Vec2::new(0.0, r * 0.12), r * 0.86, alpha(Color32::BLACK, 0.45));
         let light = mix(pal.cap, Color32::WHITE, 0.10);
         let dark = mix(pal.cap, Color32::BLACK, 0.25);
-        paint::radial_circle(&painter, center, r * 0.82, light, dark, Vec2::new(-0.2, -0.35));
-        painter.circle_stroke(center, r * 0.82, Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.08)));
+        if self.knurl {
+            // Knurled skirt: a ring of fine grooves, then a polished, slightly smaller face.
+            painter.circle_filled(center, r * 0.86, mix(pal.cap, Color32::BLACK, 0.35));
+            let n = (r * 2.2) as usize;
+            for i in 0..n {
+                let a = i as f32 / n as f32 * 2.0 * PI;
+                let d = Vec2::new(a.cos(), a.sin());
+                let shade = 0.5 + 0.5 * (a + 0.8).sin();
+                painter.line_segment(
+                    [center + d * r * 0.70, center + d * r * 0.86],
+                    Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.05 + 0.13 * shade)),
+                );
+            }
+            paint::radial_circle(&painter, center, r * 0.68, light, dark, Vec2::new(-0.25, -0.4));
+            // Polished bevel highlight.
+            painter.circle_stroke(center, r * 0.68, Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.16)));
+            painter.circle_stroke(center, r * 0.86, Stroke::new(1.0_f32, alpha(Color32::BLACK, 0.6)));
+            // Concentric machining rings on the face.
+            for k in 1..4 {
+                painter.circle_stroke(
+                    center,
+                    r * 0.68 * k as f32 / 4.0,
+                    Stroke::new(0.6_f32, alpha(Color32::WHITE, 0.025)),
+                );
+            }
+        } else {
+            paint::radial_circle(&painter, center, r * 0.82, light, dark, Vec2::new(-0.2, -0.35));
+            painter.circle_stroke(center, r * 0.82, Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.08)));
+        }
         // Pointer: contrasting short rounded line.
         let lum = pal.cap.r() as f32 * 0.3 + pal.cap.g() as f32 * 0.59 + pal.cap.b() as f32 * 0.11;
-        let pointer = if lum > 128.0 { Color32::from_rgb(30, 30, 36) } else { pal.text };
+        let pointer = if self.knurl {
+            pal.accent
+        } else if lum > 128.0 {
+            Color32::from_rgb(30, 30, 36)
+        } else {
+            pal.text
+        };
         let d = dir(START + SWEEP * norm);
-        painter.line_segment([center + d * r * 0.36, center + d * r * 0.68], Stroke::new((r * 0.1).max(2.0), pointer));
+        let (p0, p1) = if self.knurl { (0.22, 0.62) } else { (0.36, 0.68) };
+        painter.line_segment([center + d * r * p0, center + d * r * p1], Stroke::new((r * 0.08).max(2.0), pointer));
 
         // Label and value.
         let label = self.label.clone().unwrap_or_else(|| self.param.name().to_uppercase());

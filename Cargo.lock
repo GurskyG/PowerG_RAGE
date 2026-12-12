@@ -774,6 +774,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "contrail"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "rage-dsp",
+ "rage-test",
+ "rage-ui",
+]
+
+[[package]]
 name = "copypasta"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1882,6 +1893,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mirage"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "rage-dsp",
+ "rage-test",
+ "rage-ui",
+]
+
+[[package]]
 name = "ndk"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2613,6 +2635,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "prism"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "rage-dsp",
+ "rage-test",
+ "rage-ui",
+]
+
+[[package]]
 name = "proc-macro-crate"
 version = "3.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2635,6 +2668,18 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "quadrant"
+version = "0.1.0"
+dependencies = [
+ "nih_plug",
+ "nih_plug_egui",
+ "parking_lot",
+ "rage-dsp",
+ "rage-test",
+ "rage-ui",
+]
 
 [[package]]
 name = "quick-xml"
@@ -2692,6 +2737,7 @@ dependencies = [
  "nih_plug_egui",
  "parking_lot",
  "rage-dsp",
+ "realfft",
  "rfd",
 ]
 

@@ -10,6 +10,10 @@ members = [
     "plugins/velvet_lounge",
     "plugins/smoke_rings",
     "plugins/after_hours",
+    "plugins/mirage",
+    "plugins/contrail",
+    "plugins/prism",
+    "plugins/quadrant",
 ]
 
 [workspace.package]

@@ -153,6 +153,52 @@ pub fn default_cab_warm(sr: f32) -> Vec<f32> {
     prepare(ir, sr)
 }
 
+/// Render an IR from a filter recipe plus one early reflection (shared by the built-in voicings).
+fn voiced(sr: f32, stages: &mut [Biquad], len_s: f32, reflect_s: f32, reflect_gain: f32) -> Vec<f32> {
+    let len = (len_s * sr) as usize;
+    let reflect = (reflect_s * sr).max(1.0) as usize;
+    let mut ir = vec![0.0f32; len];
+    for (i, v) in ir.iter_mut().enumerate() {
+        let mut x = if i == 0 {
+            1.0
+        } else if i == reflect {
+            reflect_gain
+        } else {
+            0.0
+        };
+        for s in stages.iter_mut() {
+            x = s.process(x);
+        }
+        *v = x;
+    }
+    prepare(ir, sr)
+}
+
+/// A built-in, original boxy closed-back "1x12": tight lows, forward upper mids. Pairs well with a
+/// 4x12 for a wide stereo blend.
+pub fn default_cab_1x12(sr: f32) -> Vec<f32> {
+    let mut st = [Biquad::default(); 6];
+    st[0].set_highpass(95.0, 0.8, sr);
+    st[1].set_peaking(180.0, 1.6, 3.0, sr); // box resonance
+    st[2].set_peaking(900.0, 0.8, 2.5, sr); // honk
+    st[3].set_peaking(1900.0, 1.2, 3.5, sr); // presence
+    st[4].set_lowpass(4800.0, 0.8, sr);
+    st[5].set_lowpass(6200.0, 0.6, sr);
+    voiced(sr, &mut st, 0.05, 0.0003, 0.22)
+}
+
+/// A built-in, original dark "4x12, mic off-axis": big low end, softened highs.
+pub fn default_cab_dark(sr: f32) -> Vec<f32> {
+    let mut st = [Biquad::default(); 6];
+    st[0].set_highpass(65.0, 0.9, sr);
+    st[1].set_peaking(100.0, 1.0, 5.0, sr); // thump
+    st[2].set_peaking(600.0, 0.7, -3.0, sr); // scoop
+    st[3].set_peaking(2600.0, 1.0, 1.5, sr);
+    st[4].set_lowpass(3800.0, 0.7, sr);
+    st[5].set_lowpass(5000.0, 0.6, sr);
+    voiced(sr, &mut st, 0.09, 0.0008, -0.2)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
