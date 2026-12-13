@@ -30,6 +30,12 @@ original.
 
 ![Quadrant](docs/images/quadrant.png)
 
+### X-Hundred (2x12 tube combo model)
+
+| Front | Rear (switches, footswitch, IR loader) |
+|---|---|
+| ![X-Hundred front](docs/images/x_hundred.png) | ![X-Hundred rear](docs/images/x_hundred_rear.png) |
+
 ## What's in the box
 
 | Plugin | What it does |
@@ -43,6 +49,7 @@ original.
 | **Contrail** | Stereo flanger. Rate, Depth, Manual (start of the sweep), Regen (-95 to +95 %, negative for the hollow flavour), Mix (noon = deepest notches, full = vibrato), Width (stereo LFO offset). Live comb-filter display. |
 | **Prism** | Five-band parametric EQ: low shelf, three peaking bands with Q, high shelf, ±15 dB each, plus output. Drag the band nodes on the display; live spectrum analyser behind the curve. |
 | **Quadrant** | Four-slot stereo IR loader. Each slot: its own IR (load, ◀ ▶ browse, built-in), Level, Pan, Delay (0 to 35 ms), Low Cut (20 to 500 Hz), High Cut (2 to 20 kHz), polarity flip, on/off. A "stage" view shows where each cab sits. Four built-in voicings so it sounds good before you load your own IRs. |
+| **X-Hundred** | Two-channel 100 W tube combo (2x12) with every panel control working. Rhythm (Bright), Drive (Gain switch), Lead, channel switch, Master (FS Boost mode), active Bass, Mid, Treble, Presence, Reverb, 5-band graphic EQ (80/150/500/1.5K/3K, ±18 dB) assignable to Lead or Rhythm, Operate/Standby (built-in 2x12 IR on/off) and Power. Rear: speaker ohms, 100/50/25 W, 6L6/EL34 bias, the FS44L footswitch (channel, reverb, boost/mute) and an IR loader. See [plugins/x_hundred](plugins/x_hundred/README.md). |
 
 Under the hood: 4x oversampled clipping stages (no fizzy aliasing), a keyed noise gate, and
 low-latency partitioned FFT convolution for cab IRs.
@@ -77,7 +84,7 @@ Which format to use: **Reaper** and **Bitwig** load both (prefer CLAP). **Cubase
 3. Build the bundles:
    ```sh
    cargo xtask bundle -p razorback -p ragehead -p velvet_lounge -p smoke_rings -p after_hours \
-     -p mirage -p contrail -p prism -p quadrant --release
+     -p mirage -p contrail -p prism -p quadrant -p x_hundred --release
    ```
    The `.vst3` and `.clap` bundles land in `target/bundled/`.
 4. Or try a plugin without a DAW (standalone app with your audio interface):
@@ -132,6 +139,7 @@ plugins/mirage         stereo delay with built-in phaser
 plugins/contrail       stereo flanger
 plugins/prism          5-band parametric EQ + analyser
 plugins/quadrant       4-slot stereo IR loader
+plugins/x_hundred      2x12 two-channel tube combo + cab
 templates/pedal    template used by `cargo xtask new-pedal`
 xtask              build helper (`cargo xtask bundle`, `cargo xtask new-pedal`)
 ```
