@@ -204,3 +204,23 @@ fn ui_art_decodes_at_2x() {
         assert_eq!(decode(bytes).expect("PNG decodes").size, size);
     }
 }
+
+#[test]
+#[ignore]
+fn print_levels() {
+    let riff = rage_test::guitar::chug_riff(SR);
+    let chords = rage_test::guitar::jazz_chords(SR);
+    for (name, lead, gain, input) in [
+        ("rhythm riff", false, false, &riff),
+        ("rhythm chords", false, false, &chords),
+        ("lead riff", true, false, &riff),
+        ("lead gain riff", true, true, &riff),
+    ] {
+        let mut p = plugin_with(|p| {
+            p.lead = named_bool("Channel", lead, "Rhythm", "Lead");
+            p.gain_switch = named_bool("Gain", gain, "Off", "On");
+        });
+        let out = rage_test::render(&mut p, input, 1, SR);
+        println!("{name}: rms {:.4} peak {:.3}", rage_test::rms(&out[0]), rage_test::peak(&out[0]));
+    }
+}

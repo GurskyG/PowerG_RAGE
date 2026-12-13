@@ -11,10 +11,10 @@ use nih_plug_egui::{create_egui_editor, egui};
 use rage_dsp::cab::CabLoader;
 use rage_ui::cab_rack::{self, RackMeters};
 use rage_ui::combo::SILK;
-use rage_ui::sprite::{self, Sheet, SpriteButton, SpriteKnob, SpriteSlider, SpriteToggle};
 use rage_ui::egui::{Align2, Color32, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use rage_ui::modern::Palette;
 use rage_ui::paint;
+use rage_ui::sprite::{self, Sheet, SpriteButton, SpriteKnob, SpriteSlider, SpriteToggle};
 use rage_ui::theme::{self, alpha};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -301,11 +301,19 @@ fn draw_rear(
     let col_x = |i: usize| fs.left() + 80.0 + 120.0 * i as f32;
     let by = fs.center().y + 4.0;
     let powered = params.mains.value();
-    let buttons: [Option<&BoolParam>; 4] = [Some(&params.lead), Some(&params.reverb_on), None, Some(&params.boost_mute)];
+    let buttons: [Option<&BoolParam>; 4] =
+        [Some(&params.lead), Some(&params.reverb_on), None, Some(&params.boost_mute)];
     for (i, p) in buttons.into_iter().enumerate() {
         let at = Pos2::new(col_x(i), by + 11.0);
         let on = p.is_some_and(|p| p.value());
-        sprite::led(&painter, &art.led, Pos2::new(col_x(i), by - 25.0), 16.0, if powered && on { 1.0 } else { 0.0 }, LED_GLOW);
+        sprite::led(
+            &painter,
+            &art.led,
+            Pos2::new(col_x(i), by - 25.0),
+            16.0,
+            if powered && on { 1.0 } else { 0.0 },
+            LED_GLOW,
+        );
         match p {
             Some(p) => {
                 let b = SpriteButton::new(p, setter, &art.foot, Vec2::splat(48.0));
