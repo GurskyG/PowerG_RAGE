@@ -5,7 +5,7 @@
 //! graphic EQ assignable to either channel, spring reverb, master with the FS-boost mode, the
 //! footswitch functions (channel, reverb, boost/mute), standby, and the rear-panel power
 //! (100/50/25 W), tube type (6L6/EL34) and speaker load (4/8/16 Ω) switches. Mono in, mono or
-//! stereo out, with the shared IR cab loader. The DSP lives in [`amp`].
+//! stereo out. As a combo it has a built-in IR cab, switched by the OPERATE / STANDBY toggle. The DSP lives in [`amp`].
 
 use nih_plug::prelude::*;
 use parking_lot::RwLock;
@@ -18,7 +18,13 @@ mod editor;
 
 use amp::{Amp, Controls, Load, Power, Tubes, GEQ_RANGE_DB};
 
+/// Display name of the built-in IR.
+pub const BUILT_IN_CAB: &str = "Built-in 2x12 Combo";
+
 const CAB_DELAY: usize = rage_dsp::Convolver::BLOCK;
+/// Output scaling with the IR on / off (line out). Tuned so a DI riff peaks well under 0.8.
+const CAB_LEVEL: f32 = 0.7;
+const LINE_LEVEL: f32 = 1.4;
 
 /// Values the audio thread publishes for the UI.
 #[derive(Default)]
@@ -77,6 +83,7 @@ pub struct XHundredParams {
     pub rhythm_volume: FloatParam,
     #[id = "drive"]
     pub drive: FloatParam,
+    /// The Lead channel's GAIN (hi gain) switch.
     #[id = "gain_sw"]
     pub gain_switch: BoolParam,
     #[id = "lead_vol"]
@@ -111,8 +118,6 @@ pub struct XHundredParams {
     /// EQ assign switch: true = Lead, false = Rhythm.
     #[id = "eq_assign"]
     pub eq_on_lead: BoolParam,
-    #[id = "standby"]
-    pub standby: BoolParam,
 
     // Footswitch functions (channel is shared with the front switch above).
     #[id = "fs_reverb"]
@@ -121,14 +126,18 @@ pub struct XHundredParams {
     pub boost_mute: BoolParam,
 
     // Rear panel.
-    #[id = "power"]
+    #[id = "rms_power"]
     pub power: EnumParam<PowerSetting>,
-    #[id = "tubes"]
+    #[id = "bias"]
     pub tubes: EnumParam<TubeSetting>,
-    #[id = "load"]
+    #[id = "ohms"]
     pub load: EnumParam<LoadSetting>,
 
-    // Plugin extras.
+    /// Mains POWER switch.
+    #[id = "mains"]
+    pub mains: BoolParam,
+    /// The OPERATE / STANDBY switch doubles as the cab IR switch: Operate = IR on, Standby = IR
+    /// off (the flat line out).
     #[id = "cab"]
     pub cab: BoolParam,
     #[id = "output"]
@@ -171,18 +180,18 @@ impl Default for XHundredParams {
             presence: knob("Presence", 5.0),
             reverb: knob("Reverb", 2.0),
             geq1: fader("EQ 80 Hz"),
-            geq2: fader("EQ 240 Hz"),
-            geq3: fader("EQ 750 Hz"),
-            geq4: fader("EQ 2.2 kHz"),
-            geq5: fader("EQ 6.6 kHz"),
+            geq2: fader("EQ 150 Hz"),
+            geq3: fader("EQ 500 Hz"),
+            geq4: fader("EQ 1.5 kHz"),
+            geq5: fader("EQ 3 kHz"),
             eq_on_lead: named_bool("EQ Assign", true, "Rhythm", "Lead"),
-            standby: named_bool("Standby", false, "Operate", "Standby"),
             reverb_on: named_bool("FS Reverb", true, "Off", "On"),
             boost_mute: named_bool("FS Boost/Mute", false, "Off", "On"),
-            power: EnumParam::new("Power", PowerSetting::W100),
-            tubes: EnumParam::new("Tubes", TubeSetting::SixL6),
-            load: EnumParam::new("Speaker Load", LoadSetting::Ohm8),
-            cab: BoolParam::new("Cab", true),
+            power: EnumParam::new("RMS Power", PowerSetting::W100),
+            tubes: EnumParam::new("Power Tube Bias", TubeSetting::SixL6),
+            load: EnumParam::new("Speaker Ohms", LoadSetting::Ohm8),
+            mains: named_bool("Power", true, "Off", "On"),
+            cab: named_bool("Operate / Standby (Cab IR)", true, "Standby (IR off)", "Operate (IR on)"),
             output: FloatParam::new("Output", 0.0, FloatRange::Linear { min: -24.0, max: 12.0 })
                 .with_smoother(SmoothingStyle::Linear(40.0))
                 .with_unit(" dB")
@@ -224,7 +233,7 @@ impl XHundredParams {
             rhythm_volume: self.rhythm_volume.value(),
             bright: self.bright.value(),
             drive: self.drive.value(),
-            gain_switch: self.gain_switch.value(),
+            hi_gain: self.gain_switch.value(),
             lead_volume: self.lead_volume.value(),
             bass: self.bass.value(),
             mid: self.mid.value(),
@@ -237,7 +246,7 @@ impl XHundredParams {
             master: self.master.value(),
             fs_boost_mode: self.fs_boost.value(),
             boost_mute_pressed: self.boost_mute.value(),
-            standby: self.standby.value(),
+            power_on: self.mains.value(),
             power: match self.power.value() {
                 PowerSetting::W100 => Power::W100,
                 PowerSetting::W50 => Power::W50,
@@ -270,7 +279,7 @@ pub struct XHundred {
 
 impl Default for XHundred {
     fn default() -> Self {
-        let (cab, cab_loader) = cab::new(48000.0);
+        let (cab, cab_loader) = cab::new_with_default(48000.0, rage_dsp::ir::default_cab_combo_2x12, BUILT_IN_CAB);
         Self {
             params: Arc::new(XHundredParams::default()),
             sample_rate: 48000.0,
@@ -385,7 +394,7 @@ impl Plugin for XHundred {
             self.cab_bypass_delay[self.cab_bypass_pos] = amp_out;
             self.cab_bypass_pos = (self.cab_bypass_pos + 1) % CAB_DELAY;
             // Cab off = the balanced line out (taken from the speaker jack, no speaker colour).
-            let y = if cab_on { cabbed * 0.7 } else { delayed * 1.4 } * output;
+            let y = if cab_on { cabbed * CAB_LEVEL } else { delayed * LINE_LEVEL } * output;
 
             out_peak = out_peak.max(y.abs());
             for s in frame.iter_mut() {

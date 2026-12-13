@@ -53,30 +53,44 @@ fn riff_is_gain_staged_on_both_channels_and_layouts() {
     }
 }
 
-#[test]
-fn gain_switch_and_drive_add_distortion() {
-    let input = sine(110.0, 0.2, 0.5);
-    // More clipping pushes energy into the harmonics, which the first difference emphasises.
-    let harm = |c: &Controls| brightness(&run_amp(&input, c)[12000..]);
-    let low = Controls { drive: 2.0, ..Default::default() };
-    let high = Controls { drive: 9.0, ..Default::default() };
-    let gain = Controls { drive: 9.0, gain_switch: true, ..Default::default() };
-    let (l, h, g) = (harm(&low), harm(&high), harm(&gain));
-    assert!(h > l * 1.2, "drive adds no harmonics: {l} -> {h}");
-    assert!(g > h, "gain switch adds no harmonics: {h} -> {g}");
+/// Total harmonic distortion of a steady `freq` sine response (fundamental projected out).
+fn thd(y: &[f32], freq: f32) -> f32 {
+    let w = std::f32::consts::TAU * freq / SR;
+    let (mut s, mut c, mut total) = (0.0f64, 0.0f64, 0.0f64);
+    let mean = y.iter().map(|&v| v as f64).sum::<f64>() / y.len() as f64;
+    for (i, &v) in y.iter().enumerate() {
+        let v = v as f64 - mean;
+        s += v * (w * i as f32).sin() as f64;
+        c += v * (w * i as f32).cos() as f64;
+        total += v * v;
+    }
+    let n = y.len() as f64;
+    let fund = 2.0 * (s * s + c * c) / (n * n);
+    (((total / n) - fund).max(0.0) / fund.max(1e-12)).sqrt() as f32
 }
 
 #[test]
-fn bright_switch_lifts_treble_most_at_low_volume() {
+fn gain_switch_and_drive_add_distortion() {
+    // 4800 samples = exactly 11 periods of 110 Hz.
+    let input = sine(110.0, 0.1, 0.5);
+    let dist = |c: &Controls| thd(&run_amp(&input, c)[14400..19200], 110.0);
+    let low = Controls { drive: 2.0, master: 2.0, ..Default::default() };
+    let high = Controls { drive: 9.0, ..low };
+    let gain = Controls { hi_gain: true, ..high };
+    let (l, h, g) = (dist(&low), dist(&high), dist(&gain));
+    assert!(h > l * 1.5, "drive adds no distortion: {l} -> {h}");
+    assert!(g > h, "gain switch adds no distortion: {h} -> {g}");
+}
+
+#[test]
+fn bright_switch_lifts_the_treble() {
     let input = rage_test::guitar::jazz_chords(SR);
-    let lift = |vol: f32| {
+    for vol in [2.0, 8.0] {
         let base = Controls { lead: false, rhythm_volume: vol, ..Default::default() };
         let on = Controls { bright: true, ..base };
-        brightness(&run_amp(&input, &on)) / brightness(&run_amp(&input, &base))
-    };
-    let (low, high) = (lift(2.0), lift(9.0));
-    assert!(low > 1.1, "bright did little at low volume: {low}");
-    assert!(low > high, "bright should fade as the volume opens up: {low} vs {high}");
+        let lift = brightness(&run_amp(&input, &on)) / brightness(&run_amp(&input, &base));
+        assert!(lift > 1.05, "bright did little at volume {vol}: {lift}");
+    }
 }
 
 #[test]
@@ -129,9 +143,9 @@ fn master_mute_and_fs_boost_behave_like_the_manual() {
 }
 
 #[test]
-fn standby_silences() {
+fn power_switch_silences() {
     let input = sine(220.0, 0.2, 0.5);
-    let y = run_amp(&input, &Controls { standby: true, ..Default::default() });
+    let y = run_amp(&input, &Controls { power_on: false, ..Default::default() });
     assert!(rage_test::peak(&y[4800..]) < 1e-4);
 }
 

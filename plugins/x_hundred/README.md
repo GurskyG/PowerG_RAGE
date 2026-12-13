@@ -1,24 +1,22 @@
 # PowerG X-Hundred
 
-Two-channel, 100 W, all-tube head model. Every control of the hardware it is based on works:
+Two-channel, 100 W, all-tube 2x12 combo model (Series IV layout). Every control works:
 
-| Section | Controls |
+| Where | Controls |
 |---|---|
-| Rhythm | Bright switch (strongest at low volume, like a bright cap), Volume |
-| Lead | Drive, Gain switch (adds a gain stage), Volume |
-| Channel | Rhythm / Lead switch (also the footswitch channel function) |
-| Tone | Bass, Mid, Treble (active, 5 = flat), Presence (5-10 kHz) |
-| Graphic EQ | 80 / 240 / 750 / 2.2k / 6.6k Hz, ±18 dB, Assign to Rhythm or Lead |
-| Master | Reverb (spring), Master; FS Boost mode: master bypassed, knob sets a 0..+9 dB footswitch boost |
-| Footswitch | Channel, Reverb (cuts the send only, tail rings out), Boost/Mute |
-| Power | Operate / Standby |
-| Rear panel | Output power 100 / 50 / 25 W, power tubes 6L6 / EL34, speaker load 4 / 8 / 16 Ω |
-| Plugin extras | IR cab loader (cab off = line out), Output trim |
+| Front, channels | RHYTHM (+ BRIGHT switch), DRIVE (+ GAIN switch), LEAD (+ channel switch), MASTER (+ FS BOOST switch), red channel / master LEDs |
+| Front, tone | BASS, MID, TREBLE (active, 5 = flat), PRESENCE (5-10 kHz), REVERB |
+| Front, EQ | 5-band graphic EQ 80 / 150 / 500 / 1.5K / 3K, ±18 dB, LEAD / RHY assign switch |
+| Front, right | OPERATE / STANDBY = built-in cab IR on / off (standby gives the flat line out), POWER |
+| Rear | SPEAKER OHMS 4 / 8 / 16, RMS POWER 100 / 50 / 25 W, POWER TUBE BIAS 6L6 / EL34, cab IR loader |
+| FS44L footswitch | CHANNEL, REVERB, BOOST / MUTE (map to MIDI in your DAW). LOOP is your DAW's insert chain. |
 
-Not modelled: the series effects loop and its level switch (use your DAW's inserts), the
-mains power switch (use the DAW bypass).
+The tab under the grille flips between the front and the rear of the combo.
 
 ## Voicing status
 
-The topology follows the owner's manual. Filter corners and stage gains marked `VOICING:` in
-`src/amp.rs` are estimates until they are recomputed from the schematic.
+`src/amp.rs` marks every value: `SCHEMATIC:` values are computed from the Series IV schematic
+(rhythm V1 stage, bridged-T, bright op-amp network, lead V1 cathode bypass, HI GAIN shunt, lead
+return network, master / reverb / volume pot loading, gyrator EQ centres). `VOICING:` values are
+estimates because the schematic sheet leaves out the lead tube board (V12) and the active tone
+and presence board.

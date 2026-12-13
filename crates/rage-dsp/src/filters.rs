@@ -59,6 +59,19 @@ impl Biquad {
         (w.sin(), w.cos())
     }
 
+    /// Design from an analog prototype H(s) = (b0 + b1 s + b2 s^2) / (a0 + a1 s + a2 s^2) with the
+    /// bilinear transform. This is how circuit-derived filters (tone stacks, coupling networks,
+    /// op-amp stages worked out from a schematic's R and C values) become digital. First-order
+    /// networks just leave `b[2]` and `a[2]` at zero.
+    pub fn set_analog(&mut self, b: [f64; 3], a: [f64; 3], sr: f32) {
+        let k = 2.0 * sr as f64;
+        let k2 = k * k;
+        let z = |c: [f64; 3]| (c[0] + c[1] * k + c[2] * k2, 2.0 * c[0] - 2.0 * c[2] * k2, c[0] - c[1] * k + c[2] * k2);
+        let (b0, b1, b2) = z(b);
+        let (a0, a1, a2) = z(a);
+        self.set(b0 as f32, b1 as f32, b2 as f32, a0 as f32, a1 as f32, a2 as f32);
+    }
+
     pub fn set_lowpass(&mut self, freq: f32, q: f32, sr: f32) {
         let (s, c) = Self::omega(freq, sr);
         let alpha = s / (2.0 * q);
@@ -193,6 +206,20 @@ impl DcBlocker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analog_design_matches_the_prototype() {
+        // RC low-pass at 1 kHz: 1 / (1 + s RC). -3 dB at the corner, unity at DC.
+        let sr = 48000.0;
+        let rc = 1.0 / (2.0 * std::f64::consts::PI * 1000.0);
+        let mut f = Biquad::default();
+        f.set_analog([1.0, 0.0, 0.0], [1.0, rc, 0.0], sr);
+        assert!(f.magnitude_db(20.0, sr).abs() < 0.05);
+        assert!((f.magnitude_db(1000.0, sr) + 3.0).abs() < 0.2);
+        // Second-order: a constant passes unchanged.
+        f.set_analog([2.0, 2.0e-4, 1.0e-8], [1.0, 1.0e-4, 0.5e-8], sr);
+        assert!((f.magnitude_db(10.0, sr) - 6.02).abs() < 0.1);
+    }
 
     #[test]
     fn lowpass_passes_low_and_cuts_high() {

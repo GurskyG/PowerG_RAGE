@@ -187,6 +187,20 @@ pub fn default_cab_1x12(sr: f32) -> Vec<f32> {
     voiced(sr, &mut st, 0.05, 0.0003, 0.22)
 }
 
+/// A built-in, original closed-back "2x12 combo": tight, punchy lows from the sealed box, a
+/// forward upper-mid cone bite and a soft top. The default cab for combo amps.
+pub fn default_cab_combo_2x12(sr: f32) -> Vec<f32> {
+    let mut st = [Biquad::default(); 7];
+    st[0].set_highpass(78.0, 0.85, sr);
+    st[1].set_peaking(125.0, 1.4, 3.5, sr); // sealed-box thump
+    st[2].set_peaking(380.0, 1.0, -2.5, sr); // de-box
+    st[3].set_peaking(1100.0, 0.9, 1.5, sr); // body
+    st[4].set_peaking(2400.0, 1.3, 4.0, sr); // cone bite
+    st[5].set_peaking(4300.0, 3.0, -3.5, sr); // breakup notch
+    st[6].set_lowpass(5600.0, 0.7, sr);
+    voiced(sr, &mut st, 0.07, 0.0006, 0.15)
+}
+
 /// A built-in, original dark "4x12, mic off-axis": big low end, softened highs.
 pub fn default_cab_dark(sr: f32) -> Vec<f32> {
     let mut st = [Biquad::default(); 6];
