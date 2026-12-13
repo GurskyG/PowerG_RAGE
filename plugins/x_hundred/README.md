@@ -20,3 +20,20 @@ The tab under the grille flips between the front and the rear of the combo.
 return network, master / reverb / volume pot loading, gyrator EQ centres). `VOICING:` values are
 estimates because the schematic sheet leaves out the lead tube board (V12) and the active tone
 and presence board.
+
+## Photo-realistic UI
+
+Unlike the other plugins, the X-Hundred's UI is drawn from pre-rendered images: the cabinet,
+panels, grille and rear plate are backgrounds, and every knob (128-frame filmstrip), toggle, EQ
+fader cap, LED and footswitch is a sprite with baked lighting and shadows. All of it is rendered
+procedurally at 2x by `art/render.py` (Python with numpy, scipy and Pillow) into `assets/`, which
+the plugin embeds. To change the art, edit the script and run:
+
+```sh
+python3 plugins/x_hundred/art/render.py            # everything
+python3 plugins/x_hundred/art/render.py knob front # just some of it
+```
+
+The layout constants at the top of `render.py` match `src/editor.rs`; move a control in both.
+The generic sprite widgets (`SpriteKnob`, `SpriteToggle`, `SpriteSlider`, `SpriteButton`,
+`sprite::led`) live in `rage_ui::sprite`, so another plugin can use the same approach.

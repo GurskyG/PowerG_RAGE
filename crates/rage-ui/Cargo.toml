@@ -13,3 +13,4 @@ rage-dsp = { workspace = true }
 rfd = { workspace = true }
 parking_lot = { workspace = true }
 realfft = { workspace = true }
+png = { workspace = true }

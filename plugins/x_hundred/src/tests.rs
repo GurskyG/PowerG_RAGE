@@ -186,3 +186,21 @@ fn demo() {
         p.drive = knob("Drive", 8.0);
     });
 }
+
+#[test]
+fn ui_art_decodes_at_2x() {
+    use rage_ui::sprite::decode;
+    let (w, h) = (crate::editor::WIDTH as usize * 2, crate::editor::HEIGHT as usize * 2);
+    let assets: [(&[u8], [usize; 2]); 7] = [
+        (include_bytes!("../assets/front.png"), [w, h]),
+        (include_bytes!("../assets/rear.png"), [w, h]),
+        (include_bytes!("../assets/knob.png"), [152 * 16, 152 * 8]),
+        (include_bytes!("../assets/toggle.png"), [64 * 3, 112]),
+        (include_bytes!("../assets/eq_cap.png"), [60, 44]),
+        (include_bytes!("../assets/led.png"), [32 * 2, 32]),
+        (include_bytes!("../assets/footswitch.png"), [96 * 2, 96]),
+    ];
+    for (bytes, size) in assets {
+        assert_eq!(decode(bytes).expect("PNG decodes").size, size);
+    }
+}

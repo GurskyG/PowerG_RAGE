@@ -13,6 +13,7 @@ pub mod combo;
 pub mod luxe;
 pub mod modern;
 pub mod paint;
+pub mod sprite;
 pub mod theme;
 pub mod widgets;
 
