@@ -1,0 +1,174 @@
+use super::amp::{Amp, Controls, Power, Tubes};
+use super::*;
+
+const SR: f32 = 48000.0;
+
+fn plugin_with(f: impl FnOnce(&mut XHundredParams)) -> XHundred {
+    let mut params = XHundredParams::default();
+    f(&mut params);
+    let p = XHundred { params: Arc::new(params), ..Default::default() };
+    for fp in p.params.float_params() {
+        rage_test::reset_smoother(fp, SR);
+    }
+    p
+}
+
+/// Run the bare amp (no cab) over `input` with fixed controls.
+fn run_amp(input: &[f32], c: &Controls) -> Vec<f32> {
+    let mut amp = Amp::new(SR);
+    amp.settle(c);
+    input.iter().map(|&x| amp.process(x, c)).collect()
+}
+
+fn sine(freq: f32, amp: f32, secs: f32) -> Vec<f32> {
+    (0..(secs * SR) as usize).map(|i| amp * (std::f32::consts::TAU * freq * i as f32 / SR).sin()).collect()
+}
+
+/// Ratio of energy above `split` Hz (crude: first difference emphasises highs).
+fn brightness(x: &[f32]) -> f32 {
+    let d: Vec<f32> = x.windows(2).map(|w| w[1] - w[0]).collect();
+    rage_test::rms(&d) / rage_test::rms(x).max(1e-9)
+}
+
+#[test]
+fn riff_is_gain_staged_on_both_channels_and_layouts() {
+    let input = rage_test::guitar::chug_riff(SR);
+    for lead in [false, true] {
+        for gain in [false, true] {
+            for channels in [1, 2] {
+                let mut p = plugin_with(|p| {
+                    p.lead = named_bool("Channel", lead, "Rhythm", "Lead");
+                    p.gain_switch = named_bool("Gain", gain, "Off", "On");
+                });
+                let out = rage_test::render(&mut p, &input, channels, SR);
+                rage_test::assert_sane(&out);
+                let (pk, rms) = (rage_test::peak(&out[0]), rage_test::rms(&out[0]));
+                assert!(rms > 0.02, "lead={lead} gain={gain}: too quiet, rms {rms}");
+                assert!(pk < 0.8, "lead={lead} gain={gain}: too hot, peak {pk}");
+                if channels == 2 {
+                    assert_eq!(out[0], out[1]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn gain_switch_and_drive_add_distortion() {
+    let input = sine(110.0, 0.2, 0.5);
+    // More clipping pushes energy into the harmonics, which the first difference emphasises.
+    let harm = |c: &Controls| brightness(&run_amp(&input, c)[12000..]);
+    let low = Controls { drive: 2.0, ..Default::default() };
+    let high = Controls { drive: 9.0, ..Default::default() };
+    let gain = Controls { drive: 9.0, gain_switch: true, ..Default::default() };
+    let (l, h, g) = (harm(&low), harm(&high), harm(&gain));
+    assert!(h > l * 1.2, "drive adds no harmonics: {l} -> {h}");
+    assert!(g > h, "gain switch adds no harmonics: {h} -> {g}");
+}
+
+#[test]
+fn bright_switch_lifts_treble_most_at_low_volume() {
+    let input = rage_test::guitar::jazz_chords(SR);
+    let lift = |vol: f32| {
+        let base = Controls { lead: false, rhythm_volume: vol, ..Default::default() };
+        let on = Controls { bright: true, ..base };
+        brightness(&run_amp(&input, &on)) / brightness(&run_amp(&input, &base))
+    };
+    let (low, high) = (lift(2.0), lift(9.0));
+    assert!(low > 1.1, "bright did little at low volume: {low}");
+    assert!(low > high, "bright should fade as the volume opens up: {low} vs {high}");
+}
+
+#[test]
+fn graphic_eq_only_shapes_the_assigned_channel() {
+    let input = sine(750.0, 0.02, 0.4);
+    let level = |lead: bool, eq_on_lead: bool, db: f32| {
+        let mut geq = [0.0; 5];
+        geq[2] = db;
+        let c = Controls { lead, eq_on_lead, geq, drive: 1.0, ..Default::default() };
+        rage_test::rms(&run_amp(&input, &c)[9600..])
+    };
+    let assigned = level(true, true, 12.0) / level(true, true, 0.0);
+    let other = level(false, true, 12.0) / level(false, true, 0.0);
+    assert!(assigned > 1.5, "EQ fader had no effect on its channel: {assigned}");
+    assert!((other - 1.0).abs() < 0.02, "EQ leaked into the other channel: {other}");
+}
+
+#[test]
+fn reverb_footswitch_cuts_the_send_but_lets_the_tail_ring() {
+    let mut input = rage_test::guitar::pluck(196.0, 0.3, 0.0, SR, 3);
+    input.resize((SR * 1.2) as usize, 0.0);
+    let on = Controls { reverb: 7.0, ..Default::default() };
+    let off = Controls { reverb_on: false, ..on };
+    let tail = |c: &Controls| rage_test::rms(&run_amp(&input, c)[(SR * 0.6) as usize..]);
+    assert!(tail(&on) > 5.0 * tail(&off), "no reverb tail");
+
+    // Switching the send off mid-note keeps what's already in the tank.
+    let mut amp = Amp::new(SR);
+    amp.settle(&on);
+    let split = (SR * 0.3) as usize;
+    let mut y = Vec::new();
+    for (i, &x) in input.iter().enumerate() {
+        y.push(amp.process(x, if i < split { &on } else { &off }));
+    }
+    assert!(rage_test::rms(&y[(SR * 0.6) as usize..]) > 2.0 * tail(&off));
+}
+
+#[test]
+fn master_mute_and_fs_boost_behave_like_the_manual() {
+    let input = sine(220.0, 0.05, 0.4);
+    let lvl = |c: Controls| rage_test::rms(&run_amp(&input, &c)[9600..]);
+    let base = Controls { lead: false, rhythm_volume: 3.0, master: 3.0, ..Default::default() };
+    // Normal mode: footswitch mutes.
+    assert!(lvl(Controls { boost_mute_pressed: true, ..base }) < 1e-4);
+    // FS BOOST mode: master bypassed (louder than master at 3), footswitch boosts on top.
+    let open = lvl(Controls { fs_boost_mode: true, ..base });
+    let boosted = lvl(Controls { fs_boost_mode: true, boost_mute_pressed: true, master: 10.0, ..base });
+    assert!(open > lvl(base) * 1.5);
+    assert!(boosted > open * 1.3, "boost too small: {open} -> {boosted}");
+}
+
+#[test]
+fn standby_silences() {
+    let input = sine(220.0, 0.2, 0.5);
+    let y = run_amp(&input, &Controls { standby: true, ..Default::default() });
+    assert!(rage_test::peak(&y[4800..]) < 1e-4);
+}
+
+#[test]
+fn rear_panel_switches_change_the_power_amp() {
+    let input = sine(110.0, 0.1, 0.4);
+    let base = Controls { master: 8.0, ..Default::default() };
+    let y100 = run_amp(&input, &base);
+    let y25 = run_amp(&input, &Controls { power: Power::W25, ..base });
+    let yel = run_amp(&input, &Controls { tubes: Tubes::El34, ..base });
+    assert!(rage_test::rms(&y25) < rage_test::rms(&y100), "25 W should be quieter");
+    let diff: f32 = y100.iter().zip(&yel).map(|(a, b)| (a - b).abs()).sum();
+    assert!(diff > 1.0, "EL34 sounds identical to 6L6");
+}
+
+/// `RAGE_DEMO=1 cargo test -p x_hundred demo -- --nocapture` writes demo WAVs to target/demo/
+#[test]
+fn demo() {
+    if std::env::var("RAGE_DEMO").is_err() {
+        return;
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/demo");
+    let riff = rage_test::guitar::chug_riff(SR);
+    let chords = rage_test::guitar::jazz_chords(SR);
+    let render = |name: &str, input: &[f32], f: &dyn Fn(&mut XHundredParams)| {
+        let mut p = plugin_with(|p| f(p));
+        let out = rage_test::render(&mut p, input, 1, SR);
+        rage_test::write_wav(&dir.join(name), &out, SR);
+    };
+    render("x_hundred_rhythm_clean.wav", &chords, &|p| {
+        p.lead = named_bool("Channel", false, "Rhythm", "Lead");
+        p.bright = named_bool("Bright", true, "Off", "On");
+        p.reverb = knob("Reverb", 4.0);
+    });
+    render("x_hundred_lead_crunch.wav", &riff, &|_| {});
+    render("x_hundred_lead_gain.wav", &riff, &|p| {
+        p.gain_switch = named_bool("Gain", true, "Off", "On");
+        p.drive = knob("Drive", 8.0);
+    });
+}

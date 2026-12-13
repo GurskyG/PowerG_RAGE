@@ -39,6 +39,12 @@ impl Biquad {
         self.z2 = 0.0;
     }
 
+    /// Take `other`'s coefficients, keeping this filter's state (for click-free retuning when a
+    /// filter is designed elsewhere, e.g. by a function shared with the UI).
+    pub fn copy_coefficients(&mut self, other: &Biquad) {
+        (self.b0, self.b1, self.b2, self.a1, self.a2) = (other.b0, other.b1, other.b2, other.a1, other.a2);
+    }
+
     fn set(&mut self, b0: f32, b1: f32, b2: f32, a0: f32, a1: f32, a2: f32) {
         let inv = 1.0 / a0;
         self.b0 = b0 * inv;

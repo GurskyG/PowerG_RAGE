@@ -671,3 +671,181 @@ pub fn arc_points(center: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
     let n = (((to - from).abs() * r) / 3.0).ceil().max(2.0) as usize;
     (0..=n).map(|i| center + Vec2::angled(from + (to - from) * i as f32 / n as f32) * r).collect()
 }
+
+// ------------------------------------------------------------------------------------------------
+// Fader and selector
+
+/// Vertical slide fader for a cut/boost parameter (graphic EQ band): a slotted track with a
+/// centre detent line, a machined cap with a lit index line, and the value underneath.
+/// Drag, Shift for fine, scroll, double-click to reset.
+pub struct Fader<'a, P: Param> {
+    param: &'a P,
+    setter: &'a ParamSetter<'a>,
+    label: &'a str,
+    pal: Palette,
+    size: Vec2,
+}
+
+impl<'a, P: Param> Fader<'a, P> {
+    pub fn new(param: &'a P, setter: &'a ParamSetter<'a>, label: &'a str, pal: &Palette) -> Self {
+        Self { param, setter, label, pal: *pal, size: Vec2::new(44.0, 170.0) }
+    }
+    pub fn size(mut self, s: Vec2) -> Self {
+        self.size = s;
+        self
+    }
+    pub fn get_size(&self) -> Vec2 {
+        self.size
+    }
+}
+
+impl<P: Param> Widget for Fader<'_, P> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let (rect, response) = ui.allocate_exact_size(self.size, Sense::click_and_drag());
+        // Vertical drags only: map the track height to the full range.
+        let speed = 1.0 / (rect.height() - 60.0).max(40.0);
+        crate::widgets::handle_param_input(ui, &response, self.param, self.setter, speed);
+        let painter = ui.painter_at(rect.expand(10.0));
+        let pal = &self.pal;
+        let norm = self.param.unmodulated_normalized_value();
+        let hot = response.hovered() || response.dragged();
+
+        let top = rect.top() + 14.0;
+        let bottom = rect.bottom() - 40.0;
+        let cx = rect.center().x;
+        // Scale marks.
+        for i in 0..=8 {
+            let y = top + (bottom - top) * i as f32 / 8.0;
+            let w = if i == 4 {
+                13.0
+            } else if i % 2 == 0 {
+                9.0
+            } else {
+                6.0
+            };
+            let col = if i == 4 { alpha(pal.accent, 0.6) } else { alpha(pal.muted, 0.35) };
+            painter.line_segment([Pos2::new(cx - 9.0 - w, y), Pos2::new(cx - 9.0, y)], Stroke::new(1.0_f32, col));
+            painter.line_segment([Pos2::new(cx + 9.0, y), Pos2::new(cx + 9.0 + w, y)], Stroke::new(1.0_f32, col));
+        }
+        // Slot.
+        let slot = Rect::from_min_max(Pos2::new(cx - 2.5, top - 4.0), Pos2::new(cx + 2.5, bottom + 4.0));
+        painter.rect_filled(slot, 2.5, Color32::from_rgb(5, 5, 7));
+        painter.rect_stroke(slot, 2.5, Stroke::new(1.0_f32, alpha(Color32::WHITE, 0.06)), egui::StrokeKind::Outside);
+        // Lit section from centre to the cap.
+        let y = bottom - (bottom - top) * norm;
+        let mid = (top + bottom) / 2.0;
+        let lit = Rect::from_min_max(Pos2::new(cx - 1.5, y.min(mid)), Pos2::new(cx + 1.5, y.max(mid)));
+        paint::radial_glow(&painter, lit.center(), Vec2::new(8.0, lit.height() * 0.7 + 4.0), pal.accent, 0.25);
+        painter.rect_filled(lit, 1.5, pal.accent);
+        // Cap.
+        let cap = Rect::from_center_size(Pos2::new(cx, y), Vec2::new(28.0, 17.0));
+        painter.rect_filled(cap.translate(Vec2::new(0.0, 3.0)), 4.0, alpha(Color32::BLACK, 0.55));
+        rounded_gradient(&painter, cap, 4.0, Color32::from_rgb(92, 90, 96), Color32::from_rgb(34, 33, 37));
+        for k in [-4.0, 4.0] {
+            painter.line_segment(
+                [Pos2::new(cap.left() + 4.0, cap.center().y + k), Pos2::new(cap.right() - 4.0, cap.center().y + k)],
+                Stroke::new(1.0_f32, alpha(Color32::BLACK, 0.35)),
+            );
+        }
+        painter.line_segment(
+            [Pos2::new(cap.left() + 3.0, cap.center().y), Pos2::new(cap.right() - 3.0, cap.center().y)],
+            Stroke::new(2.0_f32, if hot { pal.accent2 } else { pal.accent }),
+        );
+        painter.rect_stroke(
+            cap,
+            4.0,
+            Stroke::new(1.0_f32, if hot { alpha(GOLD, 0.6) } else { alpha(Color32::BLACK, 0.6) }),
+            egui::StrokeKind::Inside,
+        );
+        // Label and value.
+        painter.text(
+            Pos2::new(cx, rect.bottom() - 26.0),
+            Align2::CENTER_CENTER,
+            self.label,
+            theme::label(11.5),
+            pal.muted,
+        );
+        painter.text(
+            Pos2::new(cx, rect.bottom() - 10.0),
+            Align2::CENTER_CENTER,
+            self.param.normalized_value_to_string(norm, false),
+            theme::label(12.0),
+            if hot { pal.accent } else { pal.text },
+        );
+        response.on_hover_text_at_pointer(self.param.name())
+    }
+}
+
+/// Segmented selector for a stepped parameter (enum or bool): one LED cell per option, `labels`
+/// in parameter order. Click a cell to select it.
+pub struct Selector<'a, P: Param> {
+    param: &'a P,
+    setter: &'a ParamSetter<'a>,
+    labels: &'a [&'a str],
+    pal: Palette,
+    size: Vec2,
+}
+
+impl<'a, P: Param> Selector<'a, P> {
+    pub fn new(param: &'a P, setter: &'a ParamSetter<'a>, labels: &'a [&'a str], pal: &Palette) -> Self {
+        Self { param, setter, labels, pal: *pal, size: Vec2::new(60.0 * labels.len() as f32, 28.0) }
+    }
+    pub fn size(mut self, s: Vec2) -> Self {
+        self.size = s;
+        self
+    }
+    pub fn get_size(&self) -> Vec2 {
+        self.size
+    }
+}
+
+impl<P: Param> Widget for Selector<'_, P> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let (rect, response) = ui.allocate_exact_size(self.size, Sense::click());
+        let n = self.labels.len().max(1);
+        let steps = (n - 1).max(1) as f32;
+        let current = (self.param.unmodulated_normalized_value() * steps).round() as usize;
+        let cell_w = rect.width() / n as f32;
+        if response.clicked() {
+            if let Some(p) = response.interact_pointer_pos() {
+                let i = (((p.x - rect.left()) / cell_w) as usize).min(n - 1);
+                if i != current {
+                    self.setter.begin_set_parameter(self.param);
+                    self.setter.set_parameter_normalized(self.param, i as f32 / steps);
+                    self.setter.end_set_parameter(self.param);
+                }
+            }
+        }
+        let painter = ui.painter_at(rect.expand(10.0));
+        let pal = &self.pal;
+        painter.rect_filled(rect.translate(Vec2::new(0.0, 2.0)), 7.0, alpha(Color32::BLACK, 0.5));
+        rounded_gradient(&painter, rect, 7.0, Color32::from_rgb(20, 20, 23), Color32::from_rgb(30, 29, 33));
+        painter.rect_stroke(rect, 7.0, Stroke::new(1.0_f32, alpha(Color32::BLACK, 0.6)), egui::StrokeKind::Inside);
+        for (i, label) in self.labels.iter().enumerate() {
+            let cell = Rect::from_min_size(
+                Pos2::new(rect.left() + cell_w * i as f32, rect.top()),
+                Vec2::new(cell_w, rect.height()),
+            );
+            let on = i == current;
+            if on {
+                let inner = cell.shrink(3.0);
+                rounded_gradient(&painter, inner, 5.0, Color32::from_rgb(64, 62, 68), Color32::from_rgb(38, 37, 41));
+                painter.rect_stroke(inner, 5.0, Stroke::new(1.0_f32, alpha(pal.accent, 0.5)), egui::StrokeKind::Inside);
+            } else if i > 0 && i != current + 1 {
+                painter.line_segment(
+                    [Pos2::new(cell.left(), cell.top() + 7.0), Pos2::new(cell.left(), cell.bottom() - 7.0)],
+                    Stroke::new(1.0_f32, alpha(pal.muted, 0.18)),
+                );
+            }
+            led(&painter, Pos2::new(cell.left() + 11.0, cell.center().y), pal.accent, if on { 1.0 } else { 0.0 });
+            painter.text(
+                Pos2::new(cell.center().x + 5.0, cell.center().y),
+                Align2::CENTER_CENTER,
+                *label,
+                theme::label(11.5),
+                if on { pal.text } else { pal.muted },
+            );
+        }
+        response.on_hover_text_at_pointer(self.param.name())
+    }
+}
