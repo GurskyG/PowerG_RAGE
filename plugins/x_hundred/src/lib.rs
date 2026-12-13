@@ -10,6 +10,7 @@
 use nih_plug::prelude::*;
 use parking_lot::RwLock;
 use rage_dsp::cab::{self, CabEngine, CabLoader};
+use rage_dsp::NoiseGate;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -31,6 +32,8 @@ const LINE_LEVEL: f32 = 1.4;
 pub struct Meters {
     pub input: AtomicF32,
     pub output: AtomicF32,
+    /// Noise gate gain, 0 (closed) .. 1 (open).
+    pub gate: AtomicF32,
 }
 
 #[derive(Enum, PartialEq, Eq, Clone, Copy, Debug)]
@@ -142,6 +145,10 @@ pub struct XHundredParams {
     pub cab: BoolParam,
     #[id = "output"]
     pub output: FloatParam,
+    /// Not on the hardware: a noise gate keyed from the guitar input, so high gain is silent
+    /// between notes. -96 dB = off.
+    #[id = "gate"]
+    pub gate: FloatParam,
 }
 
 fn knob(name: &str, default: f32) -> FloatParam {
@@ -196,6 +203,9 @@ impl Default for XHundredParams {
                 .with_smoother(SmoothingStyle::Linear(40.0))
                 .with_unit(" dB")
                 .with_value_to_string(formatters::v2s_f32_rounded(1)),
+            gate: FloatParam::new("Noise Gate", -66.0, FloatRange::Linear { min: -96.0, max: -30.0 })
+                .with_unit(" dB")
+                .with_value_to_string(Arc::new(|v| if v <= -96.0 { "Off".into() } else { format!("{v:.0}") })),
         }
     }
 }
@@ -274,6 +284,7 @@ pub struct XHundred {
     cab_loader: Arc<CabLoader>,
     cab_bypass_delay: [f32; CAB_DELAY],
     cab_bypass_pos: usize,
+    gate: NoiseGate,
     meters: Arc<Meters>,
 }
 
@@ -289,6 +300,7 @@ impl Default for XHundred {
             cab_loader,
             cab_bypass_delay: [0.0; CAB_DELAY],
             cab_bypass_pos: 0,
+            gate: NoiseGate::new(48000.0),
             meters: Arc::new(Meters::default()),
         }
     }
@@ -341,6 +353,7 @@ impl Plugin for XHundred {
         self.input_channels = layout.main_input_channels.map_or(1, |c| c.get() as usize);
         self.amp = Amp::new(self.sample_rate);
         self.amp.settle(&self.params.controls());
+        self.gate.set_sample_rate(self.sample_rate);
         self.cab_loader.set_path(&self.params.ir_path.read());
         self.cab.rebuild(&self.cab_loader, self.sample_rate);
         context.set_latency_samples(self.amp.latency() + self.cab.latency());
@@ -351,6 +364,7 @@ impl Plugin for XHundred {
         self.amp.reset();
         self.amp.settle(&self.params.controls());
         self.cab.reset();
+        self.gate.reset();
         self.cab_bypass_delay = [0.0; CAB_DELAY];
     }
 
@@ -364,6 +378,7 @@ impl Plugin for XHundred {
         let cab_on = self.params.cab.value();
         let stereo_in = self.input_channels >= 2;
         let mut c = self.params.controls();
+        self.gate.set_threshold_db(self.params.gate.value());
         let mut in_peak = 0.0f32;
         let mut out_peak = 0.0f32;
 
@@ -387,7 +402,9 @@ impl Plugin for XHundred {
             let x = if stereo_in { 0.5 * (left + frame.get_mut(1).map_or(left, |s| *s)) } else { left };
             in_peak = in_peak.max(x.abs());
 
+            // Gate keyed from the clean input, applied after the preamp gain (pre-cab).
             let amp_out = self.amp.process(x, &c);
+            let amp_out = self.gate.process(x, amp_out);
 
             let cabbed = self.cab.process(amp_out);
             let delayed = self.cab_bypass_delay[self.cab_bypass_pos];
@@ -406,6 +423,7 @@ impl Plugin for XHundred {
         let decay = |a: &AtomicF32, v: f32| a.store(v.max(a.load(Ordering::Relaxed) * 0.9), Ordering::Relaxed);
         decay(&m.input, in_peak);
         decay(&m.output, out_peak);
+        m.gate.store(self.gate.gain(), Ordering::Relaxed);
         ProcessStatus::Normal
     }
 }
