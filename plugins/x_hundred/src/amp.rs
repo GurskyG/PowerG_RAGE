@@ -247,6 +247,10 @@ struct LeadCore {
     v2a_lp: OnePole,
     v2b_hp: Biquad,
     v2b_lp: OnePole,
+    v2c_hp: Biquad,
+    v2c_lp: OnePole,
+    mid_push: Biquad,
+    defizz: Biquad,
     ret: Biquad,
 }
 
@@ -351,10 +355,17 @@ impl Amp {
         l.cathode.set_analog(b, a, os);
         l.v1b_lp.set_cutoff(14000.0, os);
         // VOICING: lead board (V12) coupling caps and Miller roll-off.
-        l.v2a_hp.set_highpass(90.0, 0.6, os);
-        l.v2a_lp.set_cutoff(9000.0, os);
-        l.v2b_hp.set_highpass(140.0, 0.6, os);
-        l.v2b_lp.set_cutoff(6000.0, os);
+        // Each stage rolls off a little more treble (Miller capacitance grows with the gain) and
+        // a little more bass (smaller coupling caps), so the clipping stays tight and smooth.
+        l.mid_push.set_peaking(750.0, 0.7, 3.0, os);
+        l.v2a_hp.set_highpass(100.0, 0.6, os);
+        l.v2a_lp.set_cutoff(6500.0, os);
+        l.v2b_hp.set_highpass(150.0, 0.6, os);
+        l.v2b_lp.set_cutoff(5000.0, os);
+        l.v2c_hp.set_highpass(120.0, 0.6, os);
+        l.v2c_lp.set_cutoff(4600.0, os);
+        // Takes the edge off the top harmonics that read as fizz through a cab.
+        l.defizz.set_lowpass(6000.0, 0.6, os);
         let (b, a) = lead_return();
         l.ret.set_analog(b, a, os);
 
@@ -381,10 +392,12 @@ impl Amp {
             f.reset();
         }
         let l = &mut self.lead;
-        for f in [&mut l.cathode, &mut l.v2a_hp, &mut l.v2b_hp, &mut l.ret] {
+        for f in
+            [&mut l.cathode, &mut l.v2a_hp, &mut l.v2b_hp, &mut l.v2c_hp, &mut l.mid_push, &mut l.defizz, &mut l.ret]
+        {
             f.reset();
         }
-        for p in [&mut l.v1b_lp, &mut l.v2a_lp, &mut l.v2b_lp, &mut self.xfmr_lp] {
+        for p in [&mut l.v1b_lp, &mut l.v2a_lp, &mut l.v2b_lp, &mut l.v2c_lp, &mut self.xfmr_lp] {
             p.reset();
         }
         for f in [
@@ -491,16 +504,20 @@ impl Amp {
         let lead = self.lead_os.process(x, |s| {
             // SCHEMATIC: V11.B, R1 100K plate, R2 3.3K || C2 0.22u cathode.
             let v = l.v1b_lp.lowpass(triode_v(l.cathode.process(s) * 20.0, 60.0, 0.12));
-            // VOICING: V12.A / V12.B (lead board, not on the sheet): x60 and x50 stages.
-            let v = l.v2a_lp.lowpass(triode_v(l.v2a_hp.process(v * drive) * 60.0, 45.0, 0.22));
-            let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5) * 50.0, 45.0, 0.30));
-            l.ret.process(v)
+            // VOICING: lead board (not on the sheet): three cascaded stages, the last one a
+            // cold-biased clipper. Spreading the gain over more, gentler stages saturates more
+            // smoothly than two hard-driven ones.
+            let v = l.mid_push.process(v * drive);
+            let v = l.v2a_lp.lowpass(triode_v(l.v2a_hp.process(v) * LEAD_G1, 45.0, 0.22));
+            let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5) * LEAD_G2, 45.0, 0.30));
+            let v = l.v2c_lp.lowpass(triode_v(l.v2c_hp.process(v * 0.3) * LEAD_G3, 40.0, 0.45));
+            l.ret.process(l.defizz.process(v))
         });
 
         // ---- FET channel switch into summing amp A2.A (R33 47K feedback) ----
         // SCHEMATIC: rhythm via R8 100K (x0.47); lead via R34 220K from the LEAD pot (x0.21).
         let lead = lead * loaded_taper(c.lead_volume, 1e6, 220e3) * 0.21 * LEAD_TRIM;
-        let rhythm = rhythm * 0.47;
+        let rhythm = rhythm * 0.47 * RHYTHM_TRIM;
         let pre = self.pre_dc.process(rhythm * (1.0 - lead_w) + lead * lead_w);
 
         // ---- Active tone ----
@@ -560,6 +577,12 @@ impl Amp {
 
 /// VOICING: balances the missing lead board's output level against the rhythm channel.
 const LEAD_TRIM: f32 = 3.5;
+/// VOICING: lifts the clean channel so it sits near the lead channel's level (owner's request).
+const RHYTHM_TRIM: f32 = 1.6;
+/// VOICING: lead board stage gains.
+const LEAD_G1: f32 = 60.0;
+const LEAD_G2: f32 = 40.0;
+const LEAD_G3: f32 = 16.0;
 /// VOICING: master-stage output that drives the power amp to full power (V13 sensitivity).
 const POWER_FULL_V: f32 = 6.0;
 
