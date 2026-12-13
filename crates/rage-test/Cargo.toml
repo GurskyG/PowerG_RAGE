@@ -1,0 +1,12 @@
+[package]
+name = "rage-test"
+description = "Offline test harness for PowerG RAGE plugins: run a plugin without a DAW, render demo WAVs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+nih_plug = { workspace = true }
+hound = { workspace = true }

@@ -1,0 +1,20 @@
+[package]
+name = "velvet_lounge"
+description = "PowerG Velvet Lounge: a warm clean amp for jazz and smooth cleans, with an IR cab loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { workspace = true, features = ["standalone"] }
+nih_plug_egui = { workspace = true }
+rage-dsp = { workspace = true }
+rage-ui = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+rage-test = { workspace = true }

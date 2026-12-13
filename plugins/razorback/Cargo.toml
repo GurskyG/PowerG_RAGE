@@ -1,0 +1,20 @@
+[package]
+name = "razorback"
+description = "PowerG Razorback: a tight, aggressive overdrive pedal for chugging metal rhythm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+# cdylib = the VST3/CLAP plugin, lib = used by the standalone binary in main.rs
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { workspace = true, features = ["standalone"] }
+nih_plug_egui = { workspace = true }
+rage-dsp = { workspace = true }
+rage-ui = { workspace = true }
+
+[dev-dependencies]
+rage-test = { workspace = true }

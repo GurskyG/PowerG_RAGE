@@ -1,0 +1,27 @@
+# Human readable names for `cargo xtask bundle`. Add a section for every new plugin.
+[razorback]
+name = "PowerG Razorback"
+
+[ragehead]
+name = "PowerG Ragehead"
+
+[velvet_lounge]
+name = "PowerG Velvet Lounge"
+
+[smoke_rings]
+name = "PowerG Smoke Rings"
+
+[after_hours]
+name = "PowerG After Hours"
+
+[mirage]
+name = "PowerG Mirage"
+
+[contrail]
+name = "PowerG Contrail"
+
+[prism]
+name = "PowerG Prism"
+
+[quadrant]
+name = "PowerG Quadrant"

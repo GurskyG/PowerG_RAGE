@@ -1,0 +1,48 @@
+//! {{Display Name}} UI. Pick a palette (RAGE or VELVET, or make your own `modern::Palette`),
+//! change the logo font and header art, and lay out the knobs.
+
+use crate::{{StructName}}Params;
+use nih_plug::prelude::*;
+use nih_plug_egui::{create_egui_editor, egui};
+use rage_ui::egui::{Align2, Pos2, Rect, Vec2};
+use rage_ui::modern::{self, Palette, PowerButton, RingKnob};
+use rage_ui::{paint, theme};
+use std::sync::Arc;
+
+pub const WIDTH: u32 = 360;
+pub const HEIGHT: u32 = 580;
+
+/// The look of this pedal. `modern::RAGE` is black/red metal, `modern::VELVET` smoky blue and
+/// cream. Copy one and change the colours to make your own.
+const PALETTE: Palette = modern::RAGE;
+
+pub fn create(params: Arc<{{StructName}}Params>) -> Option<Box<dyn Editor>> {
+    create_egui_editor(
+        params.editor_state.clone(),
+        (),
+        |ctx, _| theme::install(ctx),
+        move |ctx, setter, _| rage_ui::canvas(ctx, |ui| draw(ui, &params, setter)),
+    )
+}
+
+fn draw(ui: &mut egui::Ui, params: &{{StructName}}Params, setter: &ParamSetter) {
+    let pal = PALETTE;
+    let painter = ui.painter().clone();
+    let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(WIDTH as f32, HEIGHT as f32));
+    let body = modern::pedal_shell(&painter, full, &pal);
+    let cx = body.center().x;
+
+    // Header: glow + logo (theme::logo = metal font, theme::script = jazzy script).
+    let head = Rect::from_min_max(body.left_top(), Pos2::new(body.right(), body.top() + 140.0));
+    paint::radial_glow(&painter, Pos2::new(cx, head.top() + 60.0), Vec2::new(160.0, 70.0), pal.accent, 0.2);
+    paint::glow_text(&painter, Pos2::new(cx, head.top() + 62.0), Align2::CENTER_CENTER, "{{Display Name}}", theme::logo(48.0), pal.text, pal.accent, 3.0);
+    modern::divider(&painter, Pos2::new(body.left() + 24.0, head.bottom()), Pos2::new(body.right() - 24.0, head.bottom()), &pal);
+
+    for (i, p) in [&params.drive, &params.tone, &params.level].into_iter().enumerate() {
+        let k = RingKnob::new(p, setter, &pal).diameter(50.0);
+        rage_ui::place(ui, Pos2::new(cx - 100.0 + 100.0 * i as f32, 240.0), k.size(), k);
+    }
+
+    let pb = PowerButton::new(&params.bypass, setter, &pal);
+    rage_ui::place(ui, Pos2::new(cx, 440.0), pb.size(), pb);
+}
