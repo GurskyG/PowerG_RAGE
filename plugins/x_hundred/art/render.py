@@ -42,6 +42,8 @@ X = dict(
 )
 BOXES = [(188, 470), (478, 690), (698, 770), (778, 850), (858, 1068)]
 EQ_TOP, EQ_BOT = PANEL[1] + 26, PANEL[3] - 44
+# Top of the FS44L footswitch on the rear view (below the speaker magnets).
+FS_TOP = GRILLE[1] + 24 + 176 + 154
 KNOB_D = 56
 
 L = np.array([-0.42, -0.62, 0.66])
@@ -367,15 +369,15 @@ def front():
         items.append((X[k] + 30, SMALL_Y, t, 8.5, "mm"))
     for k, t in [("BASS", "BASS"), ("MID", "MID"), ("TREBLE", "TREBLE"), ("PRESENCE", "PRESENCE"), ("REVERB", "REVERB")]:
         items.append((X[k], LABEL_Y, t, lab, "mm"))
-    for i, t in enumerate(["80", "150", "500", "1.5K", "3K"]):
+    for i, t in enumerate(["80", "240", "750", "2.2K", "5K"]):
         items.append((X["EQ0"] + X["EQ_STEP"] * i, LABEL_Y, t, 11, "mm"))
     eq_left = X["EQ0"] - 18
     eq_right = X["EQ0"] + 4 * X["EQ_STEP"] + 18
     for i, t in [(0, "+18"), (3, "0"), (6, "-18")]:
         y = EQ_TOP + (EQ_BOT - EQ_TOP) * i / 6
         items.append((eq_left - 4, y, t, 9, "rm"))
-    items.append((X["EQ_ASSIGN"], KNOB_Y - 30, "LEAD", 9, "mm"))
-    items.append((X["EQ_ASSIGN"], KNOB_Y + 30, "RHY", 9, "mm"))
+    items.append((X["EQ_ASSIGN"], KNOB_Y - 30, "ON", 9, "mm"))
+    items.append((X["EQ_ASSIGN"], KNOB_Y + 30, "OFF", 9, "mm"))
     ty = KNOB_Y - 10
     items += [(X["OPERATE"], ty - 34, "OPERATE", 10.5, "mm"), (X["OPERATE"], ty + 34, "STANDBY", 10.5, "mm"),
               (X["POWER"], ty - 34, "I", 11, "mm"), (X["POWER"], ty + 34, "POWER", 10.5, "mm")]
@@ -431,19 +433,20 @@ def front():
     gm = rounded_rect_mask(w, h, gr, 6 * S, ss=2)
     wh, fleck = weave_height(w, h, gr[0], gr[1], 10 * S)
     galb = (0.010 + fleck * 0.035)[..., None] * np.array([1, 1, 1.03], np.float32)
-    # Speakers behind the cloth: the cone and surround show through faintly.
+    # Speakers behind the cloth, lit through the weave: a real 3D cone (surround roll, conical
+    # cone, dust-cap dome) shaded by the key light, so the upper-left of each cone catches light
+    # and the lower-right of the surround and under the dust cap fall into shadow, as in the photo.
+    spk_h = np.zeros((h, w), np.float32)
     for kx in (0.29, 0.71):
         cx = gr[0] + (gr[2] - gr[0]) * kx
         cy = (gr[1] + gr[3]) / 2 + 6 * S
         rr = (gr[3] - gr[1]) * 0.40
-        dd = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / rr
-        # Light passes through the cloth where there's nothing behind it; the cone and its
-        # surround block it, so they read as darker shapes with a faint lit surround roll.
-        cone = np.clip(1 - dd, 0, 1)
-        shade_s = 1 - 0.55 * (dd < 1.0) * (0.55 + 0.45 * cone) - 0.3 * np.exp(-((dd - 1.0) / 0.03) ** 2) \
-            + 0.25 * np.exp(-((dd - 0.92) / 0.035) ** 2) - 0.25 * np.exp(-(dd / 0.14) ** 2)
-        galb = galb * shade_s[..., None]
+        spk_h += speaker_height(xx, yy, cx, cy, rr)
+    behind = shade(np.full((h, w, 3), 0.065, np.float32), spk_h, strength=1.0, spec=0.08, gloss=10)
     gcol = shade(galb, wh * 1.2 * S / 2, strength=0.6, spec=0.15, gloss=14, ao=np.clip(0.45 + wh, 0, 1))
+    # Light through the gaps of the weave (low points of the height map).
+    trans = np.clip(1.0 - wh * 1.25, 0, 1) ** 1.5
+    gcol = gcol * (1 - 0.6 * trans[..., None]) + behind * (1.15 * trans[..., None])
     # Recessed behind the frame: shadow along the top and left.
     gcol *= (1 - cast_shadow(1 - gm, 4 * S, 7 * S, 6 * S, 0.85) * gm)[..., None]
     img = comp(img, np.full((h, w, 3), 0.003, np.float32), rounded_rect_mask(w, h, [gr[0] - 3 * S, gr[1] - 3 * S, gr[2] + 3 * S, gr[3] + 3 * S], 8 * S, ss=2))
@@ -466,6 +469,139 @@ def front():
     glow = np.exp(-(((xx - w / 2) / (420 * S)) ** 2 + ((yy - (GRILLE[1] + 4) * S) / (60 * S)) ** 2))
     img += (glow * gm * 0.0)[..., None] * np.array([1.0, 0.45, 0.15], np.float32)
     return img
+
+
+def speaker_back(img, xx, yy, cx, cy, rr, right_side):
+    """Back of a 12-inch speaker: stamped steel basket, paper cone, spider, ferrite magnet."""
+    h_, w_ = img.shape[:2]
+    pad = int(rr * 1.12)
+    y0, y1 = max(int(cy - pad), 0), min(int(cy + pad), h_)
+    x0, x1 = max(int(cx - pad), 0), min(int(cx + pad), w_)
+    X = xx[y0:y1, x0:x1] - cx
+    Y = yy[y0:y1, x0:x1] - cy
+    d = np.sqrt(X * X + Y * Y) / rr
+    ang = np.arctan2(Y, X)
+    sub = img[y0:y1, x0:x1].copy()
+    hh = np.zeros(d.shape, np.float32)
+
+    # Paper cone back: rises towards the centre (towards us), with faint radial fibres.
+    cone = (d < 0.97).astype(np.float32)
+    fib = ndi.gaussian_filter(np.random.default_rng(3).standard_normal(d.shape).astype(np.float32), (2, 2))
+    radial = np.sin(ang * 90) * 0.15
+    hh += cone * ((0.97 - np.clip(d, 0.3, 0.97)) * rr * 0.30 + (fib * 0.3 + radial) * cone)
+    alb = np.broadcast_to(srgb_to_lin([34, 30, 27]), sub.shape).astype(np.float32) * (1 + 0.15 * fib[..., None])
+    # Spider: corrugated tan fabric ring around the voice coil.
+    spider = ((d > 0.30) & (d < 0.47)).astype(np.float32)
+    hh = np.where(spider > 0, rr * 0.20 + np.sin((d - 0.30) / 0.17 * math.pi * 7) * rr * 0.006, hh)
+    alb = comp(alb, np.broadcast_to(srgb_to_lin([150, 128, 88]) * 0.7, alb.shape).astype(np.float32), spider)
+
+    # Stamped steel basket: rim flange plus four tapered arms, dark hammertone grey.
+    metal = np.zeros(d.shape, np.float32)
+    rim = ((d > 0.93) & (d < 1.05)).astype(np.float32)
+    arms = np.zeros(d.shape, np.float32)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        da = np.angle(np.exp(1j * (ang - a)))
+        half = 0.035 + 0.07 * np.clip(d, 0, 1)  # wider at the rim
+        across = np.abs(da) * np.clip(d, 0.05, None) / half
+        arm = np.clip(1.0 - across, 0, 1) * ((d > 0.44) & (d < 0.98))
+        arms = np.maximum(arms, (arm > 0).astype(np.float32))
+        # Stamped rib along each arm.
+        hh = np.where(arm > 0, rr * 0.30 * (1 - np.clip(d, 0.44, 1.0)) + rr * 0.06 + arm ** 0.5 * rr * 0.018, hh)
+    hh = np.where(rim > 0, rr * 0.04 + np.sin((d - 0.93) / 0.12 * math.pi) * rr * 0.012, hh)
+    basket = np.maximum(rim, arms)
+    hammer = ndi.gaussian_filter(np.random.default_rng(8).standard_normal(d.shape).astype(np.float32), 1.6) * 0.5
+    hh = hh + basket * hammer
+    alb = comp(alb, np.broadcast_to(srgb_to_lin([46, 47, 50]) * 0.6, alb.shape).astype(np.float32), basket)
+    metal = np.maximum(metal, basket * 0.3)
+    # Mounting bolts on the rim.
+    for k in range(8):
+        a = math.pi / 8 + k * math.pi / 4
+        bx, by = math.cos(a) * rr * 0.99, math.sin(a) * rr * 0.99
+        bd = np.sqrt((X - bx) ** 2 + (Y - by) ** 2) / (rr * 0.035)
+        bolt = np.clip(1.0 - bd, 0, 1) > 0
+        hh = np.where(bolt, rr * 0.07 + np.sqrt(np.clip(1 - bd ** 2, 0, 1)) * rr * 0.02, hh)
+        metal = np.where(bolt, 1.0, metal)
+
+    # Ferrite magnet stack: steel back plate, black ferrite ring, steel top plate, pole vent.
+    plate = d < 0.44
+    ferr = d < 0.41
+    top = d < 0.33
+    vent = d < 0.045
+    hh = np.where(plate, rr * 0.34, hh)
+    hh = np.where(ferr, rr * 0.36 + np.sqrt(np.clip(1 - (d / 0.41) ** 2, 0, 1)) * rr * 0.03, hh)
+    hh = np.where(top, rr * 0.42, hh)
+    hh = np.where(vent, rr * 0.36, hh)
+    edge = ndi.gaussian_filter(hh, 1.2)
+    ferrite_col = np.broadcast_to(srgb_to_lin([22, 22, 24]), alb.shape).astype(np.float32)
+    alb = comp(alb, ferrite_col, (ferr & ~top).astype(np.float32))
+    metal = np.where(plate & ~ferr, 0.95, metal)
+    metal = np.where(top, 0.95, metal)
+    metal = np.where(ferr & ~top, 0.15, metal)
+    alb = np.where(vent[..., None], 0.002, alb)
+    metal = np.where(vent, 0.0, metal)
+    # Round label on the top plate.
+    lab = (d > 0.075) & (d < 0.2)
+    alb = np.where(lab[..., None], srgb_to_lin([176, 166, 140]) * 0.45, alb)
+    metal = np.where(lab, 0.0, metal)
+    col = shade(alb.astype(np.float32), edge, strength=0.9, spec=0.25, gloss=30, metal=metal,
+                tint=(0.40, 0.41, 0.43))
+    # Label text.
+    m = Image.new("L", (x1 - x0, y1 - y0), 0)
+    dr = ImageDraw.Draw(m)
+    lx, ly = cx - x0, cy - y0
+    dr.text((lx, ly - rr * 0.12), "POWERG", font=font(7.5, "Bold"), fill=255, anchor="mm")
+    dr.text((lx, ly + rr * 0.12), "8 OHM  75 W", font=font(6, "SemiBold"), fill=255, anchor="mm")
+    tm = np.asarray(m, dtype=np.float32) / 255.0 * lab
+    col = comp(col, np.full_like(col, 0.02), tm)
+
+    # Speaker terminals and red / black leads heading up into the cabinet.
+    tx = 0.82 if right_side else -0.82
+    for k, (wc, off) in enumerate([([150, 20, 16], -0.06), ([16, 16, 18], 0.06)]):
+        px, py = cx + tx * rr * 0.98, cy + (-0.30 + off) * rr
+        pts = []
+        for i in range(41):
+            t = i / 40
+            pts.append((px - x0 + (0 - tx * 0.12 * rr) * t * (1 - t) * 4, py - y0 - t * rr * 0.75 + math.sin(t * 3) * rr * 0.04))
+        th, tmask = tube(x1 - x0, y1 - y0, pts, 3.2 * S)
+        col *= (1 - cast_shadow(tmask, 3, 5, 3, 0.5))[..., None]
+        wire = shade(np.broadcast_to(srgb_to_lin(wc) * 0.8, col.shape).astype(np.float32), th, strength=1.0, spec=0.6, gloss=40)
+        col = comp(col, wire, tmask)
+        tdd = np.sqrt((X - (px - cx)) ** 2 + (Y - (py - cy)) ** 2) / (rr * 0.03)
+        term = np.clip(1.0 - tdd, 0, 1) > 0
+        tcol = shade(np.zeros_like(col), np.sqrt(np.clip(1 - tdd ** 2, 0, 1)) * rr * 0.03, metal=1.0, tint=(0.8, 0.7, 0.45))
+        col = comp(col, tcol, term.astype(np.float32))
+
+    # Soft contact shadow of the whole speaker on the baffle.
+    body = (d < 1.05).astype(np.float32)
+    sub *= (1 - cast_shadow(body, 6 * S, 10 * S, 10 * S, 0.6))[..., None]
+    sub = comp(sub, col, np.clip((1.05 - d) * rr * 0.5, 0, 1))
+    # Self shadow of the magnet onto the cone (lower right).
+    sub *= (1 - cast_shadow(plate.astype(np.float32), 10 * S, 16 * S, 10 * S, 0.55) * (d >= 0.44))[..., None]
+    img[y0:y1, x0:x1] = sub
+    return img
+
+
+def speaker_height(xx, yy, cx, cy, rr):
+    """Height field of a 12-inch speaker seen from the front (pixels; 0 = baffle)."""
+    d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / rr
+    depth = rr * 0.28
+    h = np.zeros_like(d)
+    # Frame lip and gasket.
+    lip = (d >= 1.0) & (d < 1.06)
+    h = np.where(lip, rr * 0.02 * np.sin((d - 1.0) / 0.06 * math.pi), h)
+    # Surround roll.
+    sur = (d >= 0.86) & (d < 1.0)
+    h = np.where(sur, rr * 0.035 * np.sin((d - 0.86) / 0.14 * math.pi), h)
+    # Cone: falls towards the centre, slightly curved.
+    cone = (d >= 0.17) & (d < 0.86)
+    t = (0.86 - d) / (0.86 - 0.17)
+    h = np.where(cone, -depth * t ** 0.85, h)
+    # Dust cap dome.
+    cap = d < 0.17
+    h = np.where(cap, -depth + rr * 0.07 * np.sqrt(np.clip(1 - (d / 0.17) ** 2, 0, 1)), h)
+    h = np.where(d >= 1.06, 0.0, h)
+    return ndi.gaussian_filter(h.astype(np.float32), 1.5)
 
 
 def badge(img, x_right, y_bottom, text, size):
@@ -536,35 +672,25 @@ def rear():
     img = socket(img, (fx - 40) * S, mid_y * S, 14 * S, pins=5)
     img = jack(img, (fx + 50) * S, mid_y * S, 10 * S)
 
-    # Open back: dark cavity with the speaker baskets and magnets.
+    # Open back: the inside of the cabinet with the backs of the two speakers.
     gr = [v * S for v in GRILLE]
     gm = rounded_rect_mask(w, h, gr, 8 * S, ss=2)
-    cav = np.full((h, w, 3), 0.006, np.float32)
-    cav *= (0.6 + 0.4 * (1 - (yy - gr[1]) / (gr[3] - gr[1])))[..., None]
-    hh = np.zeros((h, w), np.float32)
-    metal = np.zeros((h, w), np.float32)
+    rng2 = np.random.default_rng(21)
+    # Baffle board, painted black, lit dimmer towards the bottom.
+    cav = np.full((h, w, 3), 0.010, np.float32)
+    cav *= (0.55 + 0.45 * (1 - (yy - gr[1]) / (gr[3] - gr[1])))[..., None]
+    board = ndi.gaussian_filter(rng2.standard_normal((h, w)).astype(np.float32), (1.0, 12.0)) * 0.6
+    ccol = shade(cav, board, strength=0.5, spec=0.05, gloss=10)
     for kx in (0.29, 0.71):
         cx = gr[0] + (gr[2] - gr[0]) * kx
         cy = (gr[1] + gr[3]) / 2 + 6 * S
-        dd = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2)
         rr = (gr[3] - gr[1]) * 0.40
-        frame = (np.abs(dd - rr) < 4 * S).astype(np.float32)
-        hh += frame * 4 * S
-        mr = 46 * S
-        hh += np.sqrt(np.clip(1 - (dd / mr) ** 2, 0, 1)) ** 0.4 * 14 * S * (dd < mr)
-        metal = np.maximum(metal, np.clip(mr - dd + 0.5, 0, 1))
-        # Basket spokes from the frame to the magnet.
-        ang = np.arctan2(yy - cy, xx - cx)
-        spoke = (np.abs(((ang / (2 * math.pi) * 4 + 0.125) % 1.0) - 0.5) * 2 * math.pi * dd / 4 < 7 * S) & (dd > mr) & (dd < rr)
-        hh += spoke * 3 * S
-        cav = comp(cav, np.full_like(cav, 0.012), spoke.astype(np.float32))
-        cav = comp(cav, np.full_like(cav, 0.02), frame)
-    ccol = shade(cav, hh, strength=0.6, spec=0.08, gloss=20, metal=metal * 0.9, tint=(0.12, 0.12, 0.13))
+        ccol = speaker_back(ccol, xx, yy, cx, cy, rr, right_side=kx > 0.5)
     ccol *= (1 - cast_shadow(1 - gm, 5 * S, 9 * S, 10 * S, 0.9) * gm)[..., None]
     img = comp(img, ccol, gm)
 
     # Footswitch box (buttons are sprites; the LOOP button is baked, unused).
-    fs = (W / 2 - 260, GRILLE[1] + 24 + 176 + 46, W / 2 + 260, GRILLE[1] + 24 + 176 + 46 + 150)
+    fs = (W / 2 - 260, FS_TOP, W / 2 + 260, FS_TOP + 150)
     fr = [v * S for v in fs]
     fm = rounded_rect_mask(w, h, fr, 14 * S, ss=2)
     img *= (1 - cast_shadow(fm, 4 * S, 10 * S, 10 * S, 0.8))[..., None]
