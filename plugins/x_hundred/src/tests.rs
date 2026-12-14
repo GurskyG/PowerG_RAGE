@@ -224,3 +224,40 @@ fn print_levels() {
         println!("{name}: rms {:.4} peak {:.3}", rage_test::rms(&out[0]), rage_test::peak(&out[0]));
     }
 }
+
+#[test]
+#[ignore]
+fn print_sustain() {
+    let note = rage_test::guitar::pluck(146.8, 3.0, 0.0, SR, 7);
+    for (name, gain, drive) in [("crunch", false, 6.0), ("gain", true, 6.0), ("gain d9", true, 9.0)] {
+        let c = Controls { lead: true, hi_gain: gain, drive, ..Default::default() };
+        let y = run_amp(&note, &c);
+        let seg = |a: f32, b: f32| rage_test::rms(&y[(a * SR) as usize..(b * SR) as usize]);
+        let (e, l) = (seg(0.1, 0.3), seg(2.5, 2.9));
+        println!("{name}: early {e:.3} late {l:.3} sustain {:.1} dB", 20.0 * (l / e).log10());
+    }
+}
+
+#[test]
+fn gate_silences_hiss_at_full_gain() {
+    // -80 dBFS hiss into the lead channel with GAIN on and DRIVE at 10.
+    let mut s = 1u32;
+    let hiss: Vec<f32> = (0..48000)
+        .map(|_| {
+            s = s.wrapping_mul(1664525).wrapping_add(1013904223);
+            ((s >> 8) as f32 / (1u32 << 24) as f32 - 0.5) * 2e-4
+        })
+        .collect();
+    let loud = |gate: f32| {
+        let mut p = plugin_with(|p| {
+            p.gain_switch = named_bool("Gain", true, "Off", "On");
+            p.drive = knob("Drive", 10.0);
+            p.gate = FloatParam::new("Noise Gate", gate, FloatRange::Linear { min: -96.0, max: -30.0 });
+        });
+        let out = rage_test::render(&mut p, &hiss, 1, SR);
+        rage_test::peak(&out[0][24000..])
+    };
+    let (open, gated) = (loud(-96.0), loud(-66.0));
+    assert!(open > 1e-3, "hiss should be audible with the gate off: {open}");
+    assert!(gated < 1e-4, "gate leaked: {gated}");
+}

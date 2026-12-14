@@ -284,9 +284,11 @@ fn draw_rear(
     let rm = RackMeters {
         input: meters.input.load(Ordering::Relaxed),
         output: meters.output.load(Ordering::Relaxed),
-        gate: None,
+        gate: Some(meters.gate.load(Ordering::Relaxed)),
     };
     cab_rack::draw(ui, rack, &RACK, loader, &params.cab, &params.output, setter, rm);
+    // Noise gate threshold, next to the gate LED.
+    knob(ui, art, Pos2::new(rack.right() - 110.0, rack.top() + 118.0), &params.gate, setter);
     painter.text(
         Pos2::new(rack.left() + 120.0, rack.top() + 22.0),
         Align2::LEFT_CENTER,

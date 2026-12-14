@@ -250,6 +250,9 @@ struct LeadCore {
     v2c_hp: Biquad,
     v2c_lp: OnePole,
     mid_push: Biquad,
+    tight: Biquad,
+    bite: Biquad,
+    scoop: Biquad,
     defizz: Biquad,
     ret: Biquad,
 }
@@ -357,15 +360,21 @@ impl Amp {
         // VOICING: lead board (V12) coupling caps and Miller roll-off.
         // Each stage rolls off a little more treble (Miller capacitance grows with the gain) and
         // a little more bass (smaller coupling caps), so the clipping stays tight and smooth.
-        l.mid_push.set_peaking(750.0, 0.7, 3.0, os);
-        l.v2a_hp.set_highpass(100.0, 0.6, os);
+        // Tight: low end trimmed before the clipping so palm mutes stay focused; a little
+        // upper-mid bite and mid push so it cuts like a modern high-gain head.
+        l.tight.set_highpass(140.0, 0.7, os);
+        l.bite.set_high_shelf(2600.0, 0.7, 2.5, os);
+        l.mid_push.set_peaking(1700.0, 0.8, 3.0, os);
+        l.v2a_hp.set_highpass(130.0, 0.6, os);
         l.v2a_lp.set_cutoff(6500.0, os);
-        l.v2b_hp.set_highpass(150.0, 0.6, os);
+        l.v2b_hp.set_highpass(220.0, 0.6, os);
         l.v2b_lp.set_cutoff(5000.0, os);
-        l.v2c_hp.set_highpass(120.0, 0.6, os);
-        l.v2c_lp.set_cutoff(4600.0, os);
+        l.v2c_hp.set_highpass(160.0, 0.6, os);
+        l.v2c_lp.set_cutoff(5200.0, os);
         // Takes the edge off the top harmonics that read as fizz through a cab.
-        l.defizz.set_lowpass(6000.0, 0.6, os);
+        l.defizz.set_lowpass(7500.0, 0.6, os);
+        // Post-clip mid scoop for the modern high-gain voice.
+        l.scoop.set_peaking(650.0, 0.8, -4.0, os);
         let (b, a) = lead_return();
         l.ret.set_analog(b, a, os);
 
@@ -392,9 +401,17 @@ impl Amp {
             f.reset();
         }
         let l = &mut self.lead;
-        for f in
-            [&mut l.cathode, &mut l.v2a_hp, &mut l.v2b_hp, &mut l.v2c_hp, &mut l.mid_push, &mut l.defizz, &mut l.ret]
-        {
+        for f in [
+            &mut l.cathode,
+            &mut l.v2a_hp,
+            &mut l.v2b_hp,
+            &mut l.v2c_hp,
+            &mut l.mid_push,
+            &mut l.tight,
+            &mut l.bite,
+            &mut l.defizz,
+            &mut l.ret,
+        ] {
             f.reset();
         }
         for p in [&mut l.v1b_lp, &mut l.v2a_lp, &mut l.v2b_lp, &mut l.v2c_lp, &mut self.xfmr_lp] {
@@ -507,11 +524,11 @@ impl Amp {
             // VOICING: lead board (not on the sheet): three cascaded stages, the last one a
             // cold-biased clipper. Spreading the gain over more, gentler stages saturates more
             // smoothly than two hard-driven ones.
-            let v = l.mid_push.process(v * drive);
+            let v = l.mid_push.process(l.bite.process(l.tight.process(v * drive)));
             let v = l.v2a_lp.lowpass(triode_v(l.v2a_hp.process(v) * LEAD_G1, 45.0, 0.22));
             let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5) * LEAD_G2, 45.0, 0.30));
             let v = l.v2c_lp.lowpass(triode_v(l.v2c_hp.process(v * 0.3) * LEAD_G3, 40.0, 0.45));
-            l.ret.process(l.defizz.process(v))
+            l.ret.process(l.scoop.process(l.defizz.process(v)))
         });
 
         // ---- FET channel switch into summing amp A2.A (R33 47K feedback) ----
@@ -576,13 +593,13 @@ impl Amp {
 }
 
 /// VOICING: balances the missing lead board's output level against the rhythm channel.
-const LEAD_TRIM: f32 = 3.5;
+const LEAD_TRIM: f32 = 3.9;
 /// VOICING: lifts the clean channel so it sits near the lead channel's level (owner's request).
 const RHYTHM_TRIM: f32 = 1.6;
 /// VOICING: lead board stage gains.
-const LEAD_G1: f32 = 60.0;
-const LEAD_G2: f32 = 40.0;
-const LEAD_G3: f32 = 16.0;
+const LEAD_G1: f32 = 90.0;
+const LEAD_G2: f32 = 55.0;
+const LEAD_G3: f32 = 24.0;
 /// VOICING: master-stage output that drives the power amp to full power (V13 sensitivity).
 const POWER_FULL_V: f32 = 6.0;
 
