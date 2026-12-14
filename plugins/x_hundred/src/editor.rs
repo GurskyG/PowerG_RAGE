@@ -233,8 +233,8 @@ fn draw_front(
         let size = s.size();
         rage_ui::place(ui, Pos2::new(fx, (eq_top + eq_bot) / 2.0), size, s);
     }
-    // EQ assignment switch (manual #3): up = LEAD, down = RHY.
-    toggle(ui, art, Pos2::new(x::EQ_ASSIGN, knob_y), bool_toggle(&params.eq_on_lead, 0.8), setter);
+    // EQ in / out switch: up = ON, down = OFF.
+    toggle(ui, art, Pos2::new(x::EQ_ASSIGN, knob_y), bool_toggle(&params.eq_on, 0.8), setter);
 
     // Operate / Standby (= cab IR on / off) and Power.
     let ty = knob_y - 10.0;
@@ -299,7 +299,7 @@ fn draw_rear(
 
     // FS44L footswitch (box and labels are in the art): CHANNEL, REVERB, LOOP (not modelled:
     // use DAW inserts), BOOST / MUTE.
-    let fs = Rect::from_min_size(Pos2::new(grille.center().x - 260.0, rack.bottom() + 46.0), Vec2::new(520.0, 150.0));
+    let fs = Rect::from_min_size(Pos2::new(grille.center().x - 260.0, rack.bottom() + 154.0), Vec2::new(520.0, 150.0));
     let col_x = |i: usize| fs.left() + 80.0 + 120.0 * i as f32;
     let by = fs.center().y + 4.0;
     let powered = params.mains.value();

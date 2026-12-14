@@ -118,9 +118,10 @@ pub struct XHundredParams {
     pub geq4: FloatParam,
     #[id = "geq5"]
     pub geq5: FloatParam,
-    /// EQ assign switch: true = Lead, false = Rhythm.
+    /// Graphic EQ in / out (was the hardware's Lead / Rhythm assign switch; the id is kept so
+    /// saved projects load: the old "Lead" position is now "On").
     #[id = "eq_assign"]
-    pub eq_on_lead: BoolParam,
+    pub eq_on: BoolParam,
 
     // Footswitch functions (channel is shared with the front switch above).
     #[id = "fs_reverb"]
@@ -187,11 +188,11 @@ impl Default for XHundredParams {
             presence: knob("Presence", 5.0),
             reverb: knob("Reverb", 2.0),
             geq1: fader("EQ 80 Hz"),
-            geq2: fader("EQ 150 Hz"),
-            geq3: fader("EQ 500 Hz"),
-            geq4: fader("EQ 1.5 kHz"),
-            geq5: fader("EQ 3 kHz"),
-            eq_on_lead: named_bool("EQ Assign", true, "Rhythm", "Lead"),
+            geq2: fader("EQ 240 Hz"),
+            geq3: fader("EQ 750 Hz"),
+            geq4: fader("EQ 2.2 kHz"),
+            geq5: fader("EQ 5 kHz"),
+            eq_on: named_bool("Graphic EQ", true, "Off", "On"),
             reverb_on: named_bool("FS Reverb", true, "Off", "On"),
             boost_mute: named_bool("FS Boost/Mute", false, "Off", "On"),
             power: EnumParam::new("RMS Power", PowerSetting::W100),
@@ -252,7 +253,7 @@ impl XHundredParams {
             reverb: self.reverb.value(),
             reverb_on: self.reverb_on.value(),
             geq: self.geq().map(|p| p.value()),
-            eq_on_lead: self.eq_on_lead.value(),
+            eq_on: self.eq_on.value(),
             master: self.master.value(),
             fs_boost_mode: self.fs_boost.value(),
             boost_mute_pressed: self.boost_mute.value(),

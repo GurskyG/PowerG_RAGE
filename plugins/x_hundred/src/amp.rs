@@ -21,12 +21,13 @@ use rage_dsp::{shaper, Biquad, DcBlocker, Fdn, OnePole, Oversampler};
 
 const OS: usize = 4;
 
-/// SCHEMATIC: gyrator centres from C45/C54/R89/R169 etc. (85, 152, 498, 1525, 3360 Hz).
-pub const GEQ_FREQS: [f32; 5] = [85.0, 152.0, 498.0, 1525.0, 3360.0];
-/// Panel legend for the faders (as printed on the schematic).
-pub const GEQ_LABELS: [&str; 5] = ["80", "150", "500", "1.5K", "3K"];
-/// SCHEMATIC: gyrator Q = sqrt(L/C)/R89, derated for the 10K slider loading.
-const GEQ_Q: [f32; 5] = [2.1, 2.5, 1.7, 1.7, 2.5];
+/// VOICING (owner's request, 2026-12-14): a classic 5-band amp EQ instead of the schematic's
+/// gyrator centres (85, 152, 498, 1525, 3360 Hz), which bunched two bands in the lows and left
+/// gaps. Broad, evenly spaced bands that overlap, so every fader is clearly audible.
+pub const GEQ_FREQS: [f32; 5] = [80.0, 240.0, 750.0, 2200.0, 5000.0];
+/// Panel legend for the faders.
+pub const GEQ_LABELS: [&str; 5] = ["80", "240", "750", "2.2K", "5K"];
+const GEQ_Q: [f32; 5] = [0.9, 1.0, 1.0, 1.0, 0.9];
 /// Manual: "up to 18 dB of boost or cut".
 pub const GEQ_RANGE_DB: f32 = 18.0;
 /// Manual: boost "up to 9 dB".
@@ -68,8 +69,8 @@ pub struct Controls {
     pub reverb: f32,
     pub reverb_on: bool,
     pub geq: [f32; 5],
-    /// true = graphic EQ on the Lead channel, false = on Rhythm.
-    pub eq_on_lead: bool,
+    /// Graphic EQ in (both channels) or bypassed.
+    pub eq_on: bool,
     pub master: f32,
     /// FS BOOST switch: master bypassed, master knob sets the footswitch boost.
     pub fs_boost_mode: bool,
@@ -98,7 +99,7 @@ impl Default for Controls {
             reverb: 2.0,
             reverb_on: true,
             geq: [0.0; 5],
-            eq_on_lead: true,
+            eq_on: true,
             master: 5.0,
             fs_boost_mode: false,
             boost_mute_pressed: false,
@@ -254,7 +255,11 @@ struct LeadCore {
     bite: Biquad,
     scoop: Biquad,
     defizz: Biquad,
+    thump: Biquad,
     ret: Biquad,
+    comp_env: f32,
+    comp_att: f32,
+    comp_rel: f32,
 }
 
 pub struct Amp {
@@ -266,6 +271,7 @@ pub struct Amp {
     lead: LeadCore,
     pre_dc: DcBlocker,
     ch_ramp: Ramp,
+    eq_ramp: Ramp,
 
     bass: Biquad,
     mid: Biquad,
@@ -286,6 +292,8 @@ pub struct Amp {
     load_high: Biquad,
     xfmr_hp: Biquad,
     xfmr_lp: OnePole,
+    pi_hp: Biquad,
+    depth: Biquad,
     presence: Biquad,
     power_dc: DcBlocker,
     sag_env: f32,
@@ -307,6 +315,7 @@ impl Amp {
             lead: LeadCore::default(),
             pre_dc: DcBlocker::default(),
             ch_ramp: Ramp::default(),
+            eq_ramp: Ramp::default(),
             bass: Biquad::default(),
             mid: Biquad::default(),
             treble: Biquad::default(),
@@ -323,6 +332,8 @@ impl Amp {
             load_high: Biquad::default(),
             xfmr_hp: Biquad::default(),
             xfmr_lp: OnePole::default(),
+            pi_hp: Biquad::default(),
+            depth: Biquad::default(),
             presence: Biquad::default(),
             power_dc: DcBlocker::default(),
             sag_env: 0.0,
@@ -362,25 +373,33 @@ impl Amp {
         // a little more bass (smaller coupling caps), so the clipping stays tight and smooth.
         // Tight: low end trimmed before the clipping so palm mutes stay focused; a little
         // upper-mid bite and mid push so it cuts like a modern high-gain head.
-        l.tight.set_highpass(140.0, 0.7, os);
+        l.tight.set_highpass(120.0, 0.6, os);
         l.bite.set_high_shelf(2600.0, 0.7, 2.5, os);
         l.mid_push.set_peaking(1700.0, 0.8, 3.0, os);
-        l.v2a_hp.set_highpass(130.0, 0.6, os);
+        l.v2a_hp.set_highpass(90.0, 0.6, os);
         l.v2a_lp.set_cutoff(6500.0, os);
-        l.v2b_hp.set_highpass(220.0, 0.6, os);
+        l.v2b_hp.set_highpass(150.0, 0.6, os);
         l.v2b_lp.set_cutoff(5000.0, os);
-        l.v2c_hp.set_highpass(160.0, 0.6, os);
+        l.v2c_hp.set_highpass(110.0, 0.6, os);
         l.v2c_lp.set_cutoff(5200.0, os);
         // Takes the edge off the top harmonics that read as fizz through a cab.
         l.defizz.set_lowpass(7500.0, 0.6, os);
         // Post-clip mid scoop for the modern high-gain voice.
         l.scoop.set_peaking(650.0, 0.8, -4.0, os);
+        // The low end is cut before the hard-clipping stages (no flub, no harsh low-note
+        // splatter) and put back before the last, gentlest one, so chugs thump but stay tight.
+        l.thump.set_peaking(95.0, 0.9, 6.0, os);
+        // Tube compression: the stages' bias shifts with the signal (grid current charging the
+        // coupling caps), squeezing the attack and holding the sustain.
+        l.comp_att = (-1.0 / (0.004 * os)).exp();
+        l.comp_rel = (-1.0 / (0.150 * os)).exp();
         let (b, a) = lead_return();
         l.ret.set_analog(b, a, os);
 
         self.pre_dc.set_sample_rate(sr);
         self.power_dc.set_sample_rate(sr);
         self.ch_ramp.set_time(8.0, sr);
+        self.eq_ramp.set_time(8.0, sr);
         self.rev_send.set_time(15.0, sr);
         self.master_ramp.set_time(10.0, sr);
         self.power_ramp.set_time(60.0, sr);
@@ -388,6 +407,11 @@ impl Amp {
         self.rev_lp.set_lowpass(4200.0, 0.7, sr);
         self.reverb.set_params(0.55, 2.2, 3800.0);
         self.xfmr_hp.set_highpass(48.0, 0.65, sr);
+        // VOICING: phase-inverter coupling keeps sub-bass out of the output tubes (no flubby
+        // low-end clipping); the speaker's resonance against the output impedance puts the
+        // thump back into the power stage, where it gets squashed with the rest.
+        self.pi_hp.set_highpass(75.0, 0.6, sr);
+        self.depth.set_peaking(100.0, 1.0, 2.5, sr);
         self.xfmr_lp.set_cutoff(9500.0, sr);
         self.el34_mid.set_peaking(1400.0, 0.8, 2.5, sr);
         self.sag_att = (-1.0 / (0.006 * sr)).exp();
@@ -410,6 +434,8 @@ impl Amp {
             &mut l.tight,
             &mut l.bite,
             &mut l.defizz,
+            &mut l.scoop,
+            &mut l.thump,
             &mut l.ret,
         ] {
             f.reset();
@@ -428,6 +454,8 @@ impl Amp {
             &mut self.load_low,
             &mut self.load_high,
             &mut self.xfmr_hp,
+            &mut self.pi_hp,
+            &mut self.depth,
             &mut self.presence,
         ] {
             f.reset();
@@ -446,6 +474,7 @@ impl Amp {
     /// Snap the switch ramps to `c` (on load / reset, so the first block doesn't fade in).
     pub fn settle(&mut self, c: &Controls) {
         self.ch_ramp.value = if c.lead { 1.0 } else { 0.0 };
+        self.eq_ramp.value = if c.eq_on { 1.0 } else { 0.0 };
         self.rev_send.value = if c.reverb_on { 1.0 } else { 0.0 };
         self.master_ramp.value = self.master_target(c);
         self.power_ramp.value = if c.power_on { 1.0 } else { 0.0 };
@@ -526,8 +555,13 @@ impl Amp {
             // smoothly than two hard-driven ones.
             let v = l.mid_push.process(l.bite.process(l.tight.process(v * drive)));
             let v = l.v2a_lp.lowpass(triode_v(l.v2a_hp.process(v) * LEAD_G1, 45.0, 0.22));
-            let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5) * LEAD_G2, 45.0, 0.30));
-            let v = l.v2c_lp.lowpass(triode_v(l.v2c_hp.process(v * 0.3) * LEAD_G3, 40.0, 0.45));
+            let e = v.abs() / 45.0;
+            let k = if e > l.comp_env { l.comp_att } else { l.comp_rel };
+            l.comp_env = e + (l.comp_env - e) * k;
+            let squeeze = 1.0 / (1.0 + LEAD_COMP * l.comp_env);
+            let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5 * squeeze) * LEAD_G2, 45.0, 0.25));
+            let v = l.thump.process(l.v2c_hp.process(v * 0.3));
+            let v = l.v2c_lp.lowpass(triode_v(v * LEAD_G3, 40.0, 0.28));
             l.ret.process(l.scoop.process(l.defizz.process(v)))
         });
 
@@ -540,12 +574,12 @@ impl Amp {
         // ---- Active tone ----
         let toned = self.treble.process(self.mid.process(self.bass.process(pre)));
 
-        // ---- Graphic EQ, FET-switched onto the assigned channel ----
+        // ---- Graphic EQ on both channels, with an in/out switch ----
         let mut eqd = toned;
         for f in self.geq.iter_mut() {
             eqd = f.process(eqd);
         }
-        let eq_w = if c.eq_on_lead { lead_w } else { 1.0 - lead_w };
+        let eq_w = self.eq_ramp.next(if c.eq_on { 1.0 } else { 0.0 });
         let shaped = toned + (eqd - toned) * eq_w;
 
         // ---- Reverb: footswitch cuts only the send. SCHEMATIC: P8 B50K into R53 10K ----
@@ -573,7 +607,7 @@ impl Amp {
         if el34 {
             fed = self.el34_mid.process(fed) * 1.18;
         }
-        fed = self.load_high.process(self.load_low.process(fed));
+        fed = self.depth.process(self.pi_hp.process(self.load_high.process(self.load_low.process(fed))));
         let fed = fed / (1.0 + sag_amt * self.sag_env * 2.0);
         let p = self.power_os.process(fed, |s| {
             if el34 {
@@ -599,7 +633,9 @@ const RHYTHM_TRIM: f32 = 1.6;
 /// VOICING: lead board stage gains.
 const LEAD_G1: f32 = 90.0;
 const LEAD_G2: f32 = 55.0;
-const LEAD_G3: f32 = 24.0;
+const LEAD_G3: f32 = 18.0;
+/// VOICING: how hard the preamp tube compression squeezes.
+const LEAD_COMP: f32 = 2.5;
 /// VOICING: master-stage output that drives the power amp to full power (V13 sensitivity).
 const POWER_FULL_V: f32 = 6.0;
 

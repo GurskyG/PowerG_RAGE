@@ -94,18 +94,24 @@ fn bright_switch_lifts_the_treble() {
 }
 
 #[test]
-fn graphic_eq_only_shapes_the_assigned_channel() {
-    let input = sine(750.0, 0.02, 0.4);
-    let level = |lead: bool, eq_on_lead: bool, db: f32| {
+fn graphic_eq_works_on_both_channels_and_bypasses() {
+    let level = |freq: f32, band: usize, lead: bool, eq_on: bool, db: f32| {
+        let input = sine(freq, 0.02, 0.4);
         let mut geq = [0.0; 5];
-        geq[2] = db;
-        let c = Controls { lead, eq_on_lead, geq, drive: 1.0, ..Default::default() };
+        geq[band] = db;
+        let c = Controls { lead, eq_on, geq, drive: 1.0, ..Default::default() };
         rage_test::rms(&run_amp(&input, &c)[9600..])
     };
-    let assigned = level(true, true, 12.0) / level(true, true, 0.0);
-    let other = level(false, true, 12.0) / level(false, true, 0.0);
-    assert!(assigned > 1.5, "EQ fader had no effect on its channel: {assigned}");
-    assert!((other - 1.0).abs() < 0.02, "EQ leaked into the other channel: {other}");
+    for lead in [false, true] {
+        for (band, &f) in amp::GEQ_FREQS.iter().enumerate() {
+            let boost = level(f, band, lead, true, 12.0) / level(f, band, lead, true, 0.0);
+            let cut = level(f, band, lead, true, -12.0) / level(f, band, lead, true, 0.0);
+            assert!(boost > 1.6, "band {band} lead={lead}: boost too weak ({boost})");
+            assert!(cut < 0.6, "band {band} lead={lead}: cut too weak ({cut})");
+        }
+    }
+    let bypassed = level(750.0, 2, false, false, 12.0) / level(750.0, 2, false, false, 0.0);
+    assert!((bypassed - 1.0).abs() < 0.02, "EQ off should bypass: {bypassed}");
 }
 
 #[test]
