@@ -250,16 +250,12 @@ struct LeadCore {
     v2b_lp: OnePole,
     v2c_hp: Biquad,
     v2c_lp: OnePole,
-    mid_push: Biquad,
     tight: Biquad,
     bite: Biquad,
     scoop: Biquad,
+    body: Biquad,
     defizz: Biquad,
-    thump: Biquad,
     ret: Biquad,
-    comp_env: f32,
-    comp_att: f32,
-    comp_rel: f32,
 }
 
 pub struct Amp {
@@ -310,7 +306,7 @@ impl Amp {
             sr,
             input_hp: Biquad::default(),
             rhythm_os: Oversampler::new(OS, 16),
-            lead_os: Oversampler::new(OS, 16),
+            lead_os: Oversampler::new(LEAD_OS, 16),
             rhythm: RhythmCore::default(),
             lead: LeadCore::default(),
             pre_dc: DcBlocker::default(),
@@ -364,37 +360,36 @@ impl Amp {
         r.opamp.set_analog(b, a, os);
         r.bright = false;
 
+        // The lead channel runs at 8x: cascaded high-gain stages make a lot of harmonics, and
+        // aliased ones are what reads as harsh, gritty "digital" distortion.
+        let los = sr * LEAD_OS as f32;
         let l = &mut self.lead;
         let (b, a) = v1b_cathode();
-        l.cathode.set_analog(b, a, os);
-        l.v1b_lp.set_cutoff(14000.0, os);
-        // VOICING: lead board (V12) coupling caps and Miller roll-off.
-        // Each stage rolls off a little more treble (Miller capacitance grows with the gain) and
-        // a little more bass (smaller coupling caps), so the clipping stays tight and smooth.
-        // Tight: low end trimmed before the clipping so palm mutes stay focused; a little
-        // upper-mid bite and mid push so it cuts like a modern high-gain head.
-        l.tight.set_highpass(120.0, 0.6, os);
-        l.bite.set_high_shelf(2600.0, 0.7, 2.5, os);
-        l.mid_push.set_peaking(1700.0, 0.8, 3.0, os);
-        l.v2a_hp.set_highpass(90.0, 0.6, os);
-        l.v2a_lp.set_cutoff(6500.0, os);
-        l.v2b_hp.set_highpass(150.0, 0.6, os);
-        l.v2b_lp.set_cutoff(5000.0, os);
-        l.v2c_hp.set_highpass(110.0, 0.6, os);
-        l.v2c_lp.set_cutoff(5200.0, os);
-        // Takes the edge off the top harmonics that read as fizz through a cab.
-        l.defizz.set_lowpass(7500.0, 0.6, os);
-        // Post-clip mid scoop for the modern high-gain voice.
-        l.scoop.set_peaking(650.0, 0.8, -4.0, os);
-        // The low end is cut before the hard-clipping stages (no flub, no harsh low-note
-        // splatter) and put back before the last, gentlest one, so chugs thump but stay tight.
-        l.thump.set_peaking(95.0, 0.9, 6.0, os);
-        // Tube compression: the stages' bias shifts with the signal (grid current charging the
-        // coupling caps), squeezing the attack and holding the sustain.
-        l.comp_att = (-1.0 / (0.004 * os)).exp();
-        l.comp_rel = (-1.0 / (0.150 * os)).exp();
+        l.cathode.set_analog(b, a, los);
+        l.v1b_lp.set_cutoff(14000.0, los);
+        // VOICING: lead board (V12), modelled on how modern high-gain preamps are built:
+        // - the low end is trimmed BEFORE the gain stages (small cathode and coupling caps), so
+        //   low notes never clip into mush; the bass comes back after the preamp, from the tone
+        //   stack, the power amp and the speaker;
+        // - a little upper-mid bite before the clipping gives pick attack and note definition;
+        // - each stage rolls off a bit more treble (Miller capacitance), so the top is smooth;
+        // - no compressor: the squash is the clipping itself plus a little power-amp sag.
+        l.tight.set_highpass(LEAD_TIGHT_HZ, 0.55, los);
+        l.bite.set_high_shelf(2800.0, 0.7, 3.0, los);
+        l.v2a_hp.set_highpass(60.0, 0.6, los);
+        l.v2a_lp.set_cutoff(11000.0, los);
+        l.v2b_hp.set_highpass(LEAD_TIGHT_HZ * 0.8, 0.6, los);
+        l.v2b_lp.set_cutoff(8000.0, los);
+        l.v2c_hp.set_highpass(70.0, 0.6, los);
+        l.v2c_lp.set_cutoff(6500.0, los);
+        l.defizz.set_lowpass(9000.0, 0.6, los);
+        // Post-preamp low-mid scoop: takes out the boxy 300-700 Hz mud that makes chugs sound
+        // sludgy, leaving lows and upper mids clear.
+        l.scoop.set_peaking(450.0, 0.7, -5.0, los);
+        // Bass restored after the clipping: weight on the chugs without mush.
+        l.body.set_low_shelf(130.0, 0.7, 3.0, los);
         let (b, a) = lead_return();
-        l.ret.set_analog(b, a, os);
+        l.ret.set_analog(b, a, los);
 
         self.pre_dc.set_sample_rate(sr);
         self.power_dc.set_sample_rate(sr);
@@ -430,12 +425,11 @@ impl Amp {
             &mut l.v2a_hp,
             &mut l.v2b_hp,
             &mut l.v2c_hp,
-            &mut l.mid_push,
             &mut l.tight,
             &mut l.bite,
             &mut l.defizz,
             &mut l.scoop,
-            &mut l.thump,
+            &mut l.body,
             &mut l.ret,
         ] {
             f.reset();
@@ -550,19 +544,12 @@ impl Amp {
         let lead = self.lead_os.process(x, |s| {
             // SCHEMATIC: V11.B, R1 100K plate, R2 3.3K || C2 0.22u cathode.
             let v = l.v1b_lp.lowpass(triode_v(l.cathode.process(s) * 20.0, 60.0, 0.12));
-            // VOICING: lead board (not on the sheet): three cascaded stages, the last one a
-            // cold-biased clipper. Spreading the gain over more, gentler stages saturates more
-            // smoothly than two hard-driven ones.
-            let v = l.mid_push.process(l.bite.process(l.tight.process(v * drive)));
+            // VOICING: lead board (not on the sheet): three cascaded triode stages.
+            let v = l.bite.process(l.tight.process(v * drive));
             let v = l.v2a_lp.lowpass(triode_v(l.v2a_hp.process(v) * LEAD_G1, 45.0, 0.22));
-            let e = v.abs() / 45.0;
-            let k = if e > l.comp_env { l.comp_att } else { l.comp_rel };
-            l.comp_env = e + (l.comp_env - e) * k;
-            let squeeze = 1.0 / (1.0 + LEAD_COMP * l.comp_env);
-            let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5 * squeeze) * LEAD_G2, 45.0, 0.25));
-            let v = l.thump.process(l.v2c_hp.process(v * 0.3));
-            let v = l.v2c_lp.lowpass(triode_v(v * LEAD_G3, 40.0, 0.28));
-            l.ret.process(l.scoop.process(l.defizz.process(v)))
+            let v = l.v2b_lp.lowpass(triode_v(l.v2b_hp.process(v * 0.5) * LEAD_G2, 45.0, 0.15));
+            let v = l.v2c_lp.lowpass(triode_v(l.v2c_hp.process(v * 0.3) * LEAD_G3, 40.0, 0.30));
+            l.ret.process(l.body.process(l.scoop.process(l.defizz.process(v))))
         });
 
         // ---- FET channel switch into summing amp A2.A (R33 47K feedback) ----
@@ -593,9 +580,9 @@ impl Amp {
 
         // ---- Power amp (V13 phase inverter + 4 output tubes) ----
         let (drive_scale, out_scale, sag_amt) = match c.power {
-            Power::W100 => (1.0, 1.0, 0.25),
-            Power::W50 => (1.41, 0.707, 0.45),
-            Power::W25 => (2.0, 0.5, 0.7),
+            Power::W100 => (1.0, 1.0, 0.12),
+            Power::W50 => (1.41, 0.707, 0.25),
+            Power::W25 => (2.0, 0.5, 0.4),
         };
         let load_drive = match c.load {
             Load::Ohm4 => 1.12,
@@ -631,11 +618,13 @@ const LEAD_TRIM: f32 = 3.9;
 /// VOICING: lifts the clean channel so it sits near the lead channel's level (owner's request).
 const RHYTHM_TRIM: f32 = 1.6;
 /// VOICING: lead board stage gains.
-const LEAD_G1: f32 = 90.0;
-const LEAD_G2: f32 = 55.0;
-const LEAD_G3: f32 = 18.0;
-/// VOICING: how hard the preamp tube compression squeezes.
-const LEAD_COMP: f32 = 2.5;
+const LEAD_G1: f32 = 200.0;
+const LEAD_G2: f32 = 10.0;
+const LEAD_G3: f32 = 12.0;
+/// VOICING: where the lead board starts trimming lows before the clipping.
+const LEAD_TIGHT_HZ: f32 = 100.0;
+/// Lead channel oversampling.
+const LEAD_OS: usize = 8;
 /// VOICING: master-stage output that drives the power amp to full power (V13 sensitivity).
 const POWER_FULL_V: f32 = 6.0;
 

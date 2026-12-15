@@ -71,11 +71,12 @@ fn thd(y: &[f32], freq: f32) -> f32 {
 
 #[test]
 fn gain_switch_and_drive_add_distortion() {
-    // 4800 samples = exactly 11 periods of 110 Hz.
-    let input = sine(110.0, 0.1, 0.5);
-    let dist = |c: &Controls| thd(&run_amp(&input, c)[14400..19200], 110.0);
+    // 4800 samples = exactly 22 periods of 220 Hz. A small signal, so the stages are not all
+    // fully saturated and each step up in gain is measurable.
+    let input = sine(220.0, 0.02, 0.5);
+    let dist = |c: &Controls| thd(&run_amp(&input, c)[14400..19200], 220.0);
     let low = Controls { drive: 2.0, master: 2.0, ..Default::default() };
-    let high = Controls { drive: 9.0, ..low };
+    let high = Controls { drive: 8.0, ..low };
     let gain = Controls { hi_gain: true, ..high };
     let (l, h, g) = (dist(&low), dist(&high), dist(&gain));
     assert!(h > l * 1.5, "drive adds no distortion: {l} -> {h}");
@@ -266,4 +267,46 @@ fn gate_silences_hiss_at_full_gain() {
     let (open, gated) = (loud(-96.0), loud(-66.0));
     assert!(open > 1e-3, "hiss should be audible with the gate off: {open}");
     assert!(gated < 1e-4, "gate leaked: {gated}");
+}
+
+/// One-pole low-pass, for quick band measurements in the voicing probes.
+fn lp(x: &[f32], hz: f32) -> Vec<f32> {
+    let a = (-std::f32::consts::TAU * hz / SR).exp();
+    let mut y = 0.0;
+    x.iter()
+        .map(|&v| {
+            y = v + (y - v) * a;
+            y
+        })
+        .collect()
+}
+
+#[test]
+#[ignore]
+fn print_tightness() {
+    // Power chord E2 + B2 + E3: difference tones below the low E are the "sludge".
+    let mut chord = rage_test::guitar::pluck(82.4, 1.5, 0.0, SR, 1);
+    for (f, seed) in [(123.5, 2), (164.8, 3)] {
+        for (a, b) in chord.iter_mut().zip(rage_test::guitar::pluck(f, 1.5, 0.0, SR, seed)) {
+            *a += b;
+        }
+    }
+    let riff = rage_test::guitar::chug_riff(SR);
+    for (name, gain) in [("lead", false), ("lead+gain", true)] {
+        let c = Controls { lead: true, hi_gain: gain, drive: 7.0, ..Default::default() };
+        let y = run_amp(&chord, &c);
+        let y = &y[(0.3 * SR) as usize..];
+        let sub = rage_test::rms(&lp(&lp(y, 60.0), 60.0)) / rage_test::rms(y);
+        let r = run_amp(&riff, &c);
+        let low = lp(&lp(&r, 200.0), 200.0);
+        let env = lp(&low.iter().map(|v| v.abs()).collect::<Vec<_>>(), 30.0);
+        let mean = env.iter().sum::<f32>() / env.len() as f32;
+        let peak = env.iter().cloned().fold(0.0, f32::max);
+        println!(
+            "{name}: sub-IMD {:.3}  low-band punch (peak/mean) {:.2}  riff rms {:.3}",
+            sub,
+            peak / mean,
+            rage_test::rms(&r)
+        );
+    }
 }
