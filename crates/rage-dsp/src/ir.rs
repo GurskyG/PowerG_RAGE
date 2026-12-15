@@ -213,6 +213,23 @@ pub fn default_cab_dark(sr: f32) -> Vec<f32> {
     voiced(sr, &mut st, 0.09, 0.0008, -0.2)
 }
 
+/// A built-in, original tight closed-back "4x12" for modern rhythm tones: low end held in check
+/// under 80 Hz, a focused thump, the 400 Hz box mud taken out, a forward 1.5-2.5 kHz cone voice and
+/// a steep roll-off above 5 kHz so high gain stays smooth instead of fizzy.
+pub fn default_cab_tight_4x12(sr: f32) -> Vec<f32> {
+    let mut st = [Biquad::default(); 9];
+    st[0].set_highpass(80.0, 0.8, sr);
+    st[1].set_peaking(118.0, 1.5, 4.0, sr); // sealed-box thump
+    st[2].set_peaking(400.0, 1.0, -4.0, sr); // de-mud
+    st[3].set_peaking(1500.0, 1.0, 2.0, sr); // cone body
+    st[4].set_peaking(2500.0, 1.6, 3.0, sr); // cone bite
+    st[5].set_peaking(3700.0, 2.5, -5.0, sr); // breakup notch (the harsh "ice pick" zone)
+    st[6].set_peaking(6000.0, 1.5, -4.0, sr); // fizz
+    st[7].set_lowpass(5200.0, 0.75, sr);
+    st[8].set_lowpass(7000.0, 0.6, sr);
+    voiced(sr, &mut st, 0.08, 0.0005, 0.16)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,6 +237,9 @@ mod tests {
     #[test]
     fn default_cab_is_normalised() {
         let ir = default_cab(48000.0);
+        let e: f32 = ir.iter().map(|v| v * v).sum();
+        assert!((e - 1.0).abs() < 1e-3);
+        let ir = default_cab_tight_4x12(44100.0);
         let e: f32 = ir.iter().map(|v| v * v).sum();
         assert!((e - 1.0).abs() < 1e-3);
     }

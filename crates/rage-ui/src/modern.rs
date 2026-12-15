@@ -153,11 +153,23 @@ pub struct RingKnob<'a, P: Param> {
     ticks: usize,
     /// Machined metal cap with a knurled edge (the Luxe look).
     knurl: bool,
+    /// A "sweet spot" notch scratched into the scale at this normalised position.
+    mark: Option<f32>,
 }
 
 impl<'a, P: Param> RingKnob<'a, P> {
     pub fn new(param: &'a P, setter: &'a ParamSetter<'a>, pal: &Palette) -> Self {
-        Self { param, setter, diameter: 52.0, pal: *pal, label: None, bipolar: false, ticks: 0, knurl: false }
+        Self {
+            param,
+            setter,
+            diameter: 52.0,
+            pal: *pal,
+            label: None,
+            bipolar: false,
+            ticks: 0,
+            knurl: false,
+            mark: None,
+        }
     }
     pub fn diameter(mut self, d: f32) -> Self {
         self.diameter = d;
@@ -179,6 +191,11 @@ impl<'a, P: Param> RingKnob<'a, P> {
     /// Machined, knurled metal cap.
     pub fn knurl(mut self, k: bool) -> Self {
         self.knurl = k;
+        self
+    }
+    /// Scratch a "sweet spot" notch into the scale at normalised position `norm` (0..1).
+    pub fn mark(mut self, norm: f32) -> Self {
+        self.mark = Some(norm.clamp(0.0, 1.0));
         self
     }
     /// Override the ring colour (e.g. one colour per EQ band).
@@ -234,6 +251,20 @@ impl<P: Param> Widget for RingKnob<'_, P> {
                 let col =
                     if t <= norm + 1e-3 && !self.bipolar { alpha(pal.accent, 0.75) } else { alpha(pal.muted, 0.45) };
                 painter.line_segment([center + d * a, center + d * b], Stroke::new(1.2_f32, col));
+            }
+        }
+
+        // Sweet-spot notch: a short hand-scratched double line across the ring.
+        if let Some(m) = self.mark {
+            let a = START + SWEEP * m;
+            let d = dir(a);
+            let side = Vec2::new(d.y, -d.x) * (w * 0.45);
+            let (a0, a1) = (ring_r - w * 1.6, ring_r + w + 9.0);
+            for (k, off) in [(0.95, -1.0f32), (0.55, 1.0)] {
+                painter.line_segment(
+                    [center + d * a0 + side * off, center + d * a1 + side * off * 0.4],
+                    Stroke::new(1.3_f32, alpha(pal.text, k)),
+                );
             }
         }
 

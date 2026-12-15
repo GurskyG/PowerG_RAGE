@@ -43,9 +43,9 @@ pedal/amp under `plugins/`, shared code in `crates/`.
 ## Layout
 
 ```
-crates/rage-dsp    filters, shapers, oversampler, gate, delay line + LFO, phaser, FDN reverb,
+crates/rage-dsp    filters, shapers, oversampler, gate, delay line + LFO, phaser, FDN reverb, pitch (YIN),
                    convolver, IR loading, cab hot-swap, SampleTap (audio -> UI), pan_gains
-crates/rage-ui     theme (fonts/colours), widgets (Knob, Footswitch, ToggleSwitch, LEDs), paint,
+crates/rage-ui     theme (fonts/colours), widgets (Knob, Footswitch, ToggleSwitch, LEDs), paint, tuner,
                    cab_rack (shared amp cab unit)
 crates/rage-test   offline harness: render(plugin, input, channels, sr), synthetic guitar
 plugins/*          one plugin per crate: lib.rs (params + DSP), editor.rs (UI), main.rs (standalone)
