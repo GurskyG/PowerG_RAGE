@@ -15,6 +15,7 @@ pub mod ir;
 pub mod meter;
 pub mod oversample;
 pub mod phaser;
+pub mod pitch;
 pub mod reverb;
 pub mod shaper;
 
@@ -25,6 +26,7 @@ pub use gate::NoiseGate;
 pub use meter::{pan_gains, SampleTap};
 pub use oversample::Oversampler;
 pub use phaser::Phaser;
+pub use pitch::{Note, PitchDetector};
 pub use reverb::Fdn;
 
 /// Convert decibels to linear gain.

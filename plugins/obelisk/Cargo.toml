@@ -1,0 +1,20 @@
+[package]
+name = "obelisk"
+description = "PowerG Obelisk: a one-knob high-gain amp with a built-in boost, tight 4x12 cab, IR loader and tuner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { workspace = true, features = ["standalone"] }
+nih_plug_egui = { workspace = true }
+rage-dsp = { workspace = true }
+rage-ui = { workspace = true }
+parking_lot = { workspace = true }
+
+[dev-dependencies]
+rage-test = { workspace = true }

@@ -15,6 +15,7 @@ members = [
     "plugins/prism",
     "plugins/quadrant",
     "plugins/x_hundred",
+    "plugins/obelisk",
 ]
 
 [workspace.package]

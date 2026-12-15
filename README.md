@@ -12,6 +12,10 @@ original.
 |---|---|
 | ![Razorback](docs/images/razorback.png) | ![Ragehead](docs/images/ragehead.png) |
 
+**Obelisk** (one-knob high-gain amp + tuner)
+
+![Obelisk](docs/images/obelisk.png)
+
 ### Velvet family (warm cleans, smoky blue and cream)
 
 ![Velvet Lounge](docs/images/velvet_lounge.png)
@@ -42,6 +46,7 @@ original.
 |---|---|
 | **Razorback** | Tight overdrive to push a high-gain amp. Drive, Tone, Level, Tight (pre-clip bass cut), SMOOTH/RAZOR clipping, stomp switch. |
 | **Ragehead** | Three-stage high-gain amp head. Gate, Gain, Bass, Middle, Treble, Presence, Depth, Master, CRUNCH/RAGE channel, plus a built-in cab section that loads your own IR WAVs (with ◀ ▶ buttons to step through a folder of IRs). |
+| **Obelisk** | One-knob modern high-gain amp. A single GAIN knob turns a whole voiced rig (a mid-hump boost pedal into a 4-stage preamp, scooped tone stack, push-pull power amp and a tight 4x12), level-matched from crunch to lead, with a scratch marking the rhythm sweet spot. Plus a noise gate, a built-in tuner and the IR cab section (cab off to use your own IRs). |
 | **Velvet Lounge** | Warm clean amp for jazz and smooth cleans. Volume, Bright switch, Bass, Middle, Treble, Warmth (rolls off the highs and gently squashes the power tubes), Master, and the same IR cab section with a warm open-back built-in cab. |
 | **Smoke Rings** | Analog-style delay. Time (30 ms to 1 s, glides in pitch when you turn it), Repeats (runs away into saturated oscillation near max), Mix, Tone (darker repeats), Wobble (tape-ish drift). Repeats ring out when you bypass it. |
 | **After Hours** | Lush stereo reverb. Decay (0.3 to 12 s), Size, Mix, Tone, Pre-delay. A mono guitar comes out as a wide stereo tail. |
@@ -84,7 +89,7 @@ Which format to use: **Reaper** and **Bitwig** load both (prefer CLAP). **Cubase
 3. Build the bundles:
    ```sh
    cargo xtask bundle -p razorback -p ragehead -p velvet_lounge -p smoke_rings -p after_hours \
-     -p mirage -p contrail -p prism -p quadrant -p x_hundred --release
+     -p mirage -p contrail -p prism -p quadrant -p x_hundred -p obelisk --release
    ```
    The `.vst3` and `.clap` bundles land in `target/bundled/`.
 4. Or try a plugin without a DAW (standalone app with your audio interface):
@@ -140,6 +145,7 @@ plugins/contrail       stereo flanger
 plugins/prism          5-band parametric EQ + analyser
 plugins/quadrant       4-slot stereo IR loader
 plugins/x_hundred      2x12 two-channel tube combo + cab
+plugins/obelisk        one-knob high-gain amp + tuner + cab
 templates/pedal    template used by `cargo xtask new-pedal`
 xtask              build helper (`cargo xtask bundle`, `cargo xtask new-pedal`)
 ```

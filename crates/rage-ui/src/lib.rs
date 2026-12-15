@@ -15,6 +15,7 @@ pub mod modern;
 pub mod paint;
 pub mod sprite;
 pub mod theme;
+pub mod tuner;
 pub mod widgets;
 
 pub use nih_plug_egui::egui;
